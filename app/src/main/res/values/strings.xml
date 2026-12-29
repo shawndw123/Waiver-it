@@ -1,0 +1,400 @@
+<resources>
+    <string name="app_name">Waiver It</string>
+    <string name="app_subtitle">Fleet &amp; Waiver Tracker</string>
+
+    <!-- Search & Filter -->
+    <string name="search_registration_placeholder">Search registration or QR code…</string>
+    <string name="search_registration_content_desc">Search vehicles by registration number or QR code</string>
+    <string name="clear_search_content_desc">Clear search</string>
+    <string name="filter_all_vehicles">All (%1$d)</string>
+    <string name="filter_with_waivers">Active Waivers (%1$d)</string>
+    <string name="filter_clean_vehicles">Clear (%1$d)</string>
+    <string name="search_results_banner">Showing %1$d matching \"%2$s\"</string>
+
+    <!-- Fleet Telemetry Summary -->
+    <string name="stat_total_vehicles">Vehicles</string>
+    <string name="stat_active_waivers">Active Waivers</string>
+    <string name="stat_clear_units">Clear Units</string>
+
+    <!-- Empty States -->
+    <string name="empty_fleet_title">Your Fleet Tracker is Ready</string>
+    <string name="empty_fleet_body">Register vehicles by plate, serial number, make, model, and year—assign QR codes and log non-safety waiver items in one place.</string>
+    <string name="empty_fleet_illustration_desc">Organized commercial vehicle fleet service bay illustration</string>
+    <string name="empty_search_title">No Matching Vehicle</string>
+    <string name="empty_search_body">No vehicle in your fleet matches \"%1$s\".</string>
+    <string name="empty_filter_title">No Vehicles in This View</string>
+    <string name="empty_filter_body">Switch filters or register a new vehicle to see it listed here.</string>
+    <string name="action_clear_search">Clear Search</string>
+    <string name="action_show_all">Show All Vehicles</string>
+    <string name="action_register_vehicle">Register Vehicle</string>
+    <string name="action_add_vehicle">Add Vehicle</string>
+    <string name="select_vehicle_prompt_title">Select a Vehicle</string>
+    <string name="select_vehicle_prompt_body">Choose a vehicle from the directory to inspect its identification record and waiver items.</string>
+
+    <!-- Vehicle Card & Detail -->
+    <string name="label_registration_short">REG</string>
+    <string name="label_serial_short">S/N</string>
+    <string name="label_registration_number">Registration Number</string>
+    <string name="label_serial_number">Serial Number / VIN</string>
+    <string name="label_make">Make</string>
+    <string name="label_model">Model</string>
+    <string name="label_year">Year</string>
+    <string name="label_vehicle_identification">Vehicle Identification</string>
+    <string name="badge_waiver_count_one">1 Active Waiver</string>
+    <string name="badge_waiver_count_many">%1$d Active Waivers</string>
+    <string name="badge_clear_status">Clear · 0 Waivers</string>
+    <string name="latest_waiver_prefix">Latest: %1$s</string>
+
+    <!-- Vehicle Form -->
+    <string name="sheet_add_vehicle_title">Register New Vehicle</string>
+    <string name="sheet_edit_vehicle_title">Edit Vehicle Details</string>
+    <string name="placeholder_registration">e.g. FL-4829A</string>
+    <string name="placeholder_serial">e.g. 1FTBW2CM5MKA12345</string>
+    <string name="placeholder_make">e.g. Ford</string>
+    <string name="placeholder_model">e.g. Transit 250</string>
+    <string name="placeholder_year">e.g. 2024</string>
+    <string name="error_registration_required">Registration number is required</string>
+    <string name="error_registration_duplicate">A vehicle with this registration number already exists</string>
+    <string name="error_serial_required">Serial number is required</string>
+    <string name="error_make_required">Make is required</string>
+    <string name="error_model_required">Model is required</string>
+    <string name="error_year_invalid">Enter a valid 4-digit year (1900–2035)</string>
+    <string name="action_save_vehicle">Save Vehicle</string>
+    <string name="action_update_vehicle">Update Vehicle</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Vehicle Detail Actions & Dialogs -->
+    <string name="cd_navigate_back">Navigate back to fleet directory</string>
+    <string name="cd_edit_vehicle">Edit vehicle identification</string>
+    <string name="cd_delete_vehicle">Delete vehicle from fleet</string>
+    <string name="dialog_delete_vehicle_title">Remove Vehicle?</string>
+    <string name="dialog_delete_vehicle_body">This will permanently remove %1$s (%2$s) and all %3$d logged waiver item(s) from the tracker.</string>
+
+    <!-- Waiver Items Section -->
+    <string name="section_waiver_items_title">Waiver Items</string>
+    <string name="section_waiver_items_subtitle">Minor damage or cosmetic wear that does not affect vehicle safety or serviceability.</string>
+    <string name="action_add_waiver">Log Waiver Item</string>
+    <string name="waiver_filter_active">Active (%1$d)</string>
+    <string name="waiver_filter_resolved">Resolved (%1$d)</string>
+    <string name="waiver_filter_all">All (%1$d)</string>
+    <string name="empty_waivers_title">No Waiver Items Logged</string>
+    <string name="empty_waivers_body">This vehicle has no recorded cosmetic damage or deferred non-safety waivers. Tap below to document an item.</string>
+    <string name="empty_resolved_waivers_title">No Resolved Waivers</string>
+    <string name="empty_resolved_waivers_body">Waiver items you mark as repaired or resolved will be archived here.</string>
+    <string name="badge_non_safety_waiver">Non-Safety Waiver</string>
+    <string name="badge_resolved">Resolved</string>
+    <string name="label_area_prefix">Area: %1$s</string>
+    <string name="label_recorded_on">Logged %1$s</string>
+    <string name="label_resolved_on">Resolved %1$s</string>
+    <string name="action_mark_resolved">Mark Resolved</string>
+    <string name="action_reopen_waiver">Reopen</string>
+    <string name="cd_edit_waiver">Edit waiver item</string>
+    <string name="cd_delete_waiver">Delete waiver item</string>
+    <string name="dialog_delete_waiver_title">Delete Waiver Item?</string>
+    <string name="dialog_delete_waiver_body">Remove this waiver item record permanently from the vehicle tracker?</string>
+
+    <!-- Waiver Form -->
+    <string name="sheet_add_waiver_title">Log Waiver Item</string>
+    <string name="sheet_edit_waiver_title">Edit Waiver Item</string>
+    <string name="label_waiver_category">Category</string>
+    <string name="label_waiver_area">Location on Vehicle</string>
+    <string name="placeholder_waiver_area">e.g. Rear left bumper, passenger door, cargo wall</string>
+    <string name="label_waiver_description">Waiver Description</string>
+    <string name="placeholder_waiver_description">Describe minor damage or non-safety item (e.g. 3-inch scuff on rear quarter panel)</string>
+    <string name="checkbox_safety_verified">Confirmed: Does not affect vehicle safety or serviceability</string>
+    <string name="error_waiver_area_required">Specify where on the vehicle this item is located</string>
+    <string name="error_waiver_description_required">Enter a description of the waiver item</string>
+    <string name="error_safety_must_be_confirmed">Waiver items must be confirmed not to impact safety or serviceability</string>
+    <string name="action_save_waiver">Save Waiver Item</string>
+    <string name="action_update_waiver">Update Waiver Item</string>
+
+    <!-- Waiver Categories -->
+    <string name="cat_minor_dent">Minor Dent</string>
+    <string name="cat_paint_scuff">Paint Scuff</string>
+    <string name="cat_interior_wear">Interior Wear</string>
+    <string name="cat_glass_chip">Glass Chip</string>
+    <string name="cat_trim_decal">Trim / Decal</string>
+    <string name="cat_other">Other</string>
+
+    <!-- Snackbar Feedback -->
+    <string name="msg_vehicle_added">Vehicle %1$s added to fleet</string>
+    <string name="msg_vehicle_updated">Vehicle %1$s updated</string>
+    <string name="msg_vehicle_deleted">Vehicle %1$s removed</string>
+    <string name="msg_waiver_added">Waiver item logged</string>
+    <string name="msg_waiver_updated">Waiver item updated</string>
+    <string name="msg_waiver_resolved">Waiver marked resolved</string>
+    <string name="msg_waiver_reopened">Waiver reopened</string>
+    <string name="msg_waiver_deleted">Waiver item deleted</string>
+    <string name="msg_vehicle_found_qr">Opened %1$s via QR scan</string>
+    <string name="msg_qr_updated">QR code updated for %1$s</string>
+    <string name="msg_qr_duplicate">That QR code is already assigned to another vehicle</string>
+
+    <!-- QR Code Search, Scanner & Assignment -->
+    <string name="action_scan_qr">Scan QR</string>
+    <string name="cd_scan_qr_search">Scan vehicle QR code to search</string>
+    <string name="cd_view_vehicle_qr">View or assign vehicle QR code</string>
+    <string name="cd_scan_qr_assign">Scan physical QR tag to assign</string>
+    <string name="label_qr_code">Assigned QR Code</string>
+    <string name="label_qr_short">QR</string>
+    <string name="placeholder_qr_code">Auto-generated if left blank</string>
+    <string name="helper_qr_code">Leave blank to auto-generate, or tap scan to link an existing QR sticker.</string>
+    <string name="error_qr_duplicate">This QR code is already assigned to another vehicle</string>
+    <string name="action_view_qr_code">Vehicle QR</string>
+    <string name="action_share_qr">Share / Print QR</string>
+    <string name="action_reassign_qr_scan">Scan to Reassign</string>
+    <string name="action_reset_auto_qr">Reset Auto QR</string>
+    <string name="sheet_vehicle_qr_title">Vehicle QR Code</string>
+    <string name="sheet_vehicle_qr_subtitle">Print or attach this QR code to the vehicle to pull up its waiver tracker with a quick scan.</string>
+    <string name="cd_qr_code_image">Scannable QR code for vehicle %1$s</string>
+    <string name="share_qr_chooser_title">Share Vehicle QR Code</string>
+    <string name="share_qr_subject">Vehicle QR Code — %1$s</string>
+    <string name="qr_scanner_title_search">Scan Vehicle QR Code</string>
+    <string name="qr_scanner_title_assign">Scan QR Sticker to Assign</string>
+    <string name="qr_scanner_hint_search">Align a vehicle QR tag inside the frame to open its tracker immediately.</string>
+    <string name="qr_scanner_hint_assign">Point the camera at the physical QR sticker you want to bind to this vehicle.</string>
+    <string name="cd_close_scanner">Close QR scanner</string>
+    <string name="cd_toggle_flashlight">Toggle flashlight</string>
+    <string name="qr_camera_permission_title">Camera Access Needed</string>
+    <string name="qr_camera_permission_body">Allow camera access to scan vehicle QR codes directly from the tracker.</string>
+    <string name="action_grant_camera">Allow Camera</string>
+    <string name="action_open_settings">App Settings</string>
+    <string name="action_enter_code_manually">Enter Code Manually</string>
+    <string name="qr_manual_entry_title">Enter QR Code Value</string>
+    <string name="qr_manual_entry_placeholder">e.g. WIT-FL4829A</string>
+    <string name="action_use_code">Apply Code</string>
+    <string name="dialog_qr_not_found_title">No Vehicle Linked to QR</string>
+    <string name="dialog_qr_not_found_body">No vehicle in your tracker matches QR code \"%1$s\". Would you like to register a new vehicle with this QR code?</string>
+    <string name="action_register_with_qr">Register Vehicle</string>
+    <string name="action_scan_again">Scan Again</string>
+
+    <!-- Multi-Fleet & Enterprise Navigation -->
+    <string name="nav_fleets">Fleets</string>
+    <string name="nav_enterprise">Enterprise</string>
+    <string name="fleet_hub_subtitle">Enterprise Fleet &amp; Waiver Tracker</string>
+    <string name="enterprise_overview_title">Enterprise Overview</string>
+    <string name="enterprise_overview_subtitle_admin">All fleets, vehicles &amp; every waiver item</string>
+    <string name="enterprise_overview_subtitle_assigned">Vehicles &amp; waivers across your assigned fleets</string>
+    <string name="search_fleets_placeholder">Search fleets by name…</string>
+    <string name="search_enterprise_placeholder">Search fleet, plate, VIN, make, model, waiver…</string>
+    <string name="stat_total_fleets">Fleets</string>
+    <string name="filter_all_fleets">All Fleets</string>
+
+    <!-- Fleet Cards & Status -->
+    <string name="action_new_fleet">New Fleet</string>
+    <string name="action_create_first_fleet">Create Fleet</string>
+    <string name="badge_fleet_passcode_required">Passcode Required</string>
+    <string name="badge_fleet_no_passcode">Set Passcode</string>
+    <string name="badge_fleet_admin">Fleet Admin</string>
+    <string name="fleet_vehicle_count_one">1 Vehicle</string>
+    <string name="fleet_vehicle_count_many">%1$d Vehicles</string>
+    <string name="fleet_waiver_count_one">1 Active Waiver</string>
+    <string name="fleet_waiver_count_many">%1$d Active Waivers</string>
+    <string name="fleet_clear_short">All Clear</string>
+    <string name="empty_fleets_hub_title">Create Your First Enterprise Fleet</string>
+    <string name="empty_fleets_hub_body">Organize vehicles into separate named fleets, each secured by its own passcode for accessing and editing vehicles and waiver items.</string>
+    <string name="empty_fleet_search_title">No Matching Fleet</string>
+    <string name="empty_fleet_search_body">No fleet matches \"%1$s\".</string>
+    <string name="empty_enterprise_title">No Vehicles Across the Enterprise</string>
+    <string name="empty_enterprise_body">Create a fleet in the Fleets tab and register vehicles to inspect them all categorized here.</string>
+    <string name="empty_enterprise_assigned_title">No Assigned Fleet Vehicles Yet</string>
+    <string name="empty_enterprise_assigned_body">Once an Enterprise Admin or Fleet Admin assigns your Google account to a fleet, all of its vehicles and waiver items will appear here.</string>
+    <string name="empty_enterprise_fleet_vehicles">No vehicles registered in this fleet yet.</string>
+    <string name="empty_enterprise_search_body">No vehicle or waiver item across your accessible fleets matches \"%1$s\".</string>
+    <string name="enterprise_results_banner">Showing %1$d vehicle(s) across %2$d fleet(s)</string>
+    <string name="enterprise_no_waivers">No waiver items logged</string>
+    <string name="badge_waiver_active_short">Active</string>
+    <string name="badge_waiver_resolved_short">Resolved</string>
+
+    <!-- Active Fleet Header & Controls -->
+    <string name="cd_back_to_fleets">Back to all fleets</string>
+    <string name="cd_fleet_settings">Fleet name &amp; passcode settings</string>
+    <string name="label_fleet_badge">FLEET</string>
+    <string name="banner_readonly_title">Passcode Required to Edit</string>
+    <string name="banner_readonly_body">Enter %1$s\'s passcode to edit this vehicle or manage its waiver items for this visit.</string>
+    <string name="action_enter_passcode_to_edit">Enter Passcode to Edit</string>
+    <string name="action_lock_admin_short">Lock</string>
+
+    <!-- Fleet Form & Passcode Dialogs -->
+    <string name="sheet_create_fleet_title">Create Fleet</string>
+    <string name="sheet_edit_fleet_title">Fleet Settings</string>
+    <string name="label_fleet_name">Fleet Name</string>
+    <string name="placeholder_fleet_name">e.g. North Region Logistics</string>
+    <string name="label_fleet_passcode">Fleet Passcode / Password</string>
+    <string name="placeholder_fleet_passcode">Minimum 4 characters</string>
+    <string name="label_confirm_passcode">Confirm Passcode</string>
+    <string name="placeholder_confirm_passcode">Re-enter fleet passcode</string>
+    <string name="label_current_passcode">Current Passcode</string>
+    <string name="placeholder_current_passcode">Required to change passcode</string>
+    <string name="label_new_passcode_optional">New Passcode (Optional)</string>
+    <string name="placeholder_new_passcode_optional">Leave blank to keep current</string>
+    <string name="helper_fleet_passcode">Required to access this fleet and edit its vehicles or waiver items.</string>
+    <string name="cd_toggle_passcode_visibility">Toggle passcode visibility</string>
+    <string name="error_fleet_name_required">Fleet name is required</string>
+    <string name="error_fleet_name_duplicate">A fleet with this name already exists</string>
+    <string name="error_passcode_too_short">Passcode must be at least 4 characters</string>
+    <string name="error_passcode_mismatch">Passcodes do not match</string>
+    <string name="error_current_passcode_required">Enter the current passcode to set a new one</string>
+    <string name="error_current_passcode_incorrect">Current passcode is incorrect</string>
+    <string name="action_save_fleet">Create Fleet</string>
+    <string name="action_update_fleet">Save Changes</string>
+    <string name="action_delete_fleet">Delete Fleet</string>
+    <string name="dialog_delete_fleet_title">Delete Fleet?</string>
+    <string name="dialog_delete_fleet_body">This will permanently remove \"%1$s\", all %2$d vehicle(s), and their waiver items from the tracker.</string>
+
+    <!-- Fleet Passcode Access Dialog -->
+    <string name="dialog_access_fleet_title">Access %1$s</string>
+    <string name="dialog_access_fleet_body">Enter this fleet\'s passcode to open and manage its vehicles and waiver items for this visit.</string>
+    <string name="dialog_edit_vehicle_passcode_title">Edit Vehicle · %1$s</string>
+    <string name="dialog_edit_vehicle_passcode_body">Enter %1$s\'s passcode to edit this vehicle and its waiver items for this visit.</string>
+    <string name="label_enter_passcode">Passcode / Password</string>
+    <string name="error_passcode_incorrect">Incorrect passcode. Try again.</string>
+    <string name="action_unlock">Unlock</string>
+    <string name="action_access_fleet">Access Fleet</string>
+    <string name="action_verify_passcode">Continue</string>
+
+    <!-- Multi-Fleet Feedback Messages -->
+    <string name="msg_fleet_created">Fleet \"%1$s\" created</string>
+    <string name="msg_fleet_updated">Fleet \"%1$s\" updated</string>
+    <string name="msg_fleet_deleted">Fleet \"%1$s\" deleted</string>
+    <string name="msg_fleet_accessed">Opened \"%1$s\"</string>
+    <string name="msg_edit_requires_passcode">Enter \"%1$s\"\'s passcode to make edits</string>
+    <string name="dialog_qr_not_found_no_fleet_body">No vehicle in your accessible fleets matches QR code \"%1$s\". Open a fleet with its passcode to register a new vehicle with this QR code.</string>
+    <string name="action_close">Close</string>
+
+    <!-- Google Sign-In & Account Menu -->
+    <string name="auth_subtitle">Role-Based Enterprise Fleet &amp; Waiver Tracker</string>
+    <string name="auth_feature_admin_title">Admin-Protected Enterprise Control</string>
+    <string name="auth_feature_admin_body">Only verified admins with the Admin Access Code can view all fleets, inspect the enterprise overview, and manage fleet membership.</string>
+    <string name="auth_feature_fleet_title">Google Account Fleet Assignment</string>
+    <string name="auth_feature_fleet_body">Sign in with Google to access only the fleets assigned to your account, each protected by its own fleet passcode.</string>
+    <string name="auth_feature_qr_title">Instant QR Vehicle Lookup</string>
+    <string name="auth_feature_qr_body">Scan vehicle QR stickers to pull up registration details and non-safety waiver items in seconds.</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign Out</string>
+    <string name="action_switch_google_account">Switch Google Account</string>
+    <string name="account_dialog_title">Google Account</string>
+    <string name="cd_account_menu">Account and role settings</string>
+    <string name="role_badge_admin_unlocked">Enterprise Admin · Unlocked</string>
+    <string name="role_badge_admin_locked">Enterprise Admin · Locked</string>
+    <string name="role_badge_fleet_admin">Fleet Admin</string>
+    <string name="role_badge_fleet_member">Assigned Fleet Member</string>
+
+    <!-- First-Run Admin Bootstrap & Admin Access Code -->
+    <string name="nav_admin">Admin</string>
+    <string name="loading_enterprise_label">Connecting to enterprise tracker…</string>
+    <string name="bootstrap_error_title">Unable to Load Enterprise Workspace</string>
+    <string name="bootstrap_admin_title">Set Up Enterprise Admin</string>
+    <string name="bootstrap_admin_subtitle">You are the first user in this workspace. Create an Admin Access Code to protect all-fleet visibility and user assignments.</string>
+    <string name="bootstrap_initial_admin_account">Primary Admin Google Account</string>
+    <string name="label_admin_access_code">Admin Access Code / Password</string>
+    <string name="placeholder_admin_access_code">Minimum 6 characters</string>
+    <string name="helper_admin_access_code">Required to unlock all fleets, the Enterprise Overview, and Admin Console.</string>
+    <string name="label_confirm_admin_code">Confirm Admin Access Code</string>
+    <string name="placeholder_confirm_admin_code">Re-enter admin access code</string>
+    <string name="error_admin_code_too_short">Admin access code must be at least 6 characters</string>
+    <string name="error_admin_code_incorrect">Incorrect admin access code. Try again.</string>
+    <string name="action_initialize_admin">Initialize Enterprise Admin</string>
+    <string name="dialog_unlock_admin_title">Unlock Admin Mode</string>
+    <string name="dialog_unlock_admin_body">Enter the Admin Access Code to view every fleet across the enterprise, assign Google accounts, and manage admins.</string>
+    <string name="action_unlock_admin">Unlock Admin</string>
+    <string name="action_unlock_admin_mode">Unlock Admin Mode</string>
+    <string name="action_lock_admin_mode">Lock Admin Mode</string>
+    <string name="action_enter_admin_code">Enter Admin Access Code</string>
+    <string name="cd_unlock_admin_mode">Unlock Admin Mode</string>
+    <string name="cd_lock_admin_mode">Lock Admin Mode</string>
+
+    <!-- Admin Locked Gates & Banners -->
+    <string name="admin_gate_console_title">Admin Console Locked</string>
+    <string name="admin_gate_console_body">Enter the Admin Access Code to manage enterprise admins, rotate the admin code, or assign Fleet Admins and members.</string>
+    <string name="banner_admin_locked_title">Admin Mode Locked</string>
+    <string name="banner_admin_locked_body">Showing only fleets assigned to your email. Enter the Admin Access Code to see every fleet.</string>
+    <string name="banner_admin_locked_enterprise_body">Showing only your assigned fleets. Enter the Admin Access Code to view every fleet, vehicle, and waiver item.</string>
+    <string name="empty_admin_locked_hub_title">Unlock Admin Mode to View All Fleets</string>
+    <string name="empty_admin_locked_hub_body">No fleets are currently assigned directly to your email. Unlock Admin Mode with your Admin Access Code to view all fleets or create a new one.</string>
+    <string name="empty_member_fleets_title">No Fleets Assigned Yet</string>
+    <string name="empty_member_fleets_body">Only assigned Google accounts can view a fleet. Ask an Enterprise Admin or your Fleet Admin to assign the Google email below.</string>
+    <string name="empty_member_signed_in_as">Signed in Google Account</string>
+
+    <!-- Admin Console & Multi-Admin Management -->
+    <string name="admin_console_title">Admin Console</string>
+    <string name="admin_console_subtitle">Manage admins, access code &amp; fleet assignments</string>
+    <string name="section_enterprise_admins_title">Enterprise Admins</string>
+    <string name="section_enterprise_admins_subtitle">All accounts listed here can unlock Admin Mode to view every fleet.</string>
+    <string name="badge_primary_admin">Primary</string>
+    <string name="badge_you">You</string>
+    <string name="cd_remove_admin">Remove admin %1$s</string>
+    <string name="action_add_admin">Add Admin</string>
+    <string name="action_change_admin">Change Admin</string>
+    <string name="action_transfer_admin">Transfer Admin</string>
+    <string name="action_remove">Remove</string>
+    <string name="dialog_add_admin_title">Add Enterprise Admin</string>
+    <string name="dialog_add_admin_body">Enter a Google account email to grant Enterprise Admin access. They will sign in with Google and unlock Admin Mode with the Admin Access Code.</string>
+    <string name="label_admin_name_optional">Display Name (Optional)</string>
+    <string name="placeholder_admin_name">e.g. Jordan Rivera</string>
+    <string name="dialog_remove_admin_title">Remove Enterprise Admin?</string>
+    <string name="dialog_remove_admin_body">%1$s will no longer be able to unlock Admin Mode or see unassigned fleets.</string>
+    <string name="dialog_transfer_admin_title">Change / Transfer Admin</string>
+    <string name="dialog_transfer_admin_body">Assign a new Google account as Enterprise Admin and remove admin privileges from %1$s.</string>
+    <string name="label_new_admin_email">New Admin Google Email</string>
+    <string name="error_already_admin">This Google account is already an Enterprise Admin</string>
+    <string name="error_transfer_self">Enter a different Google email to transfer admin rights</string>
+    <string name="section_admin_code_title">Admin Access Code</string>
+    <string name="section_admin_code_subtitle">Required alongside a verified Admin Google account to view all fleets.</string>
+    <string name="action_change_admin_code">Change Code</string>
+    <string name="dialog_change_admin_code_title">Change Admin Access Code</string>
+    <string name="label_current_admin_code">Current Admin Access Code</string>
+    <string name="label_new_admin_code">New Admin Access Code</string>
+
+    <!-- Fleet Admins & Google Account Assignment -->
+    <string name="section_fleet_assignments_title">Fleet Admins &amp; Member Access</string>
+    <string name="section_fleet_assignments_subtitle">Assign Fleet Admins and team members by Google email for each fleet.</string>
+    <string name="section_assigned_google_accounts">Assigned Google Accounts</string>
+    <string name="helper_assigned_google_accounts">Assigned Google accounts can view this fleet and access it with its passcode.</string>
+    <string name="section_fleet_admins_title">Fleet Admins</string>
+    <string name="helper_fleet_admins">Assigned by Enterprise Admins only. Fleet Admins can add or remove members for this specific fleet.</string>
+    <string name="admin_no_fleets_yet">No fleets created yet. Tap New Fleet to create your first fleet.</string>
+    <string name="action_manage_access">Manage Access</string>
+    <string name="action_manage_members">Manage Members</string>
+    <string name="cd_manage_fleet_members">Manage fleet access and members</string>
+    <string name="fleet_assigned_none">No Google accounts assigned yet (Admin-only)</string>
+    <string name="fleet_admins_none">No Fleet Admins assigned</string>
+    <string name="label_fleet_admins_prefix">Fleet Admins: %1$s</string>
+    <string name="label_fleet_members_prefix">Members: %1$s</string>
+    <string name="fleet_members_count_zero">Admin only</string>
+    <string name="fleet_members_count_one">1 User</string>
+    <string name="fleet_members_count_many">%1$d Users</string>
+    <string name="sheet_fleet_members_title">Manage Access · %1$s</string>
+    <string name="sheet_fleet_members_admin_subtitle">Add Google accounts to this fleet and optionally grant Fleet Admin access so they can add or remove members for this fleet.</string>
+    <string name="sheet_fleet_members_fleet_admin_subtitle">Add or remove team members for this fleet. Only an Enterprise Admin can change Fleet Admins.</string>
+    <string name="note_fleet_admins_managed_by_enterprise">Fleet Admins (assigned by Enterprise Admin)</string>
+    <string name="label_google_account_email">Google Account Email</string>
+    <string name="placeholder_google_email">e.g. driver@company.com</string>
+    <string name="action_add_google_account">Add Google account</string>
+    <string name="action_add_as_fleet_admin">Add as Fleet Admin</string>
+    <string name="action_make_fleet_admin">Make Fleet Admin</string>
+    <string name="action_remove_fleet_admin">Fleet Admin</string>
+    <string name="cd_toggle_fleet_admin">Toggle Fleet Admin role for %1$s</string>
+    <string name="empty_fleet_members_note">No team members assigned yet. Only unlocked Enterprise Admins can see this fleet until you add Google accounts.</string>
+    <string name="cd_remove_assigned_user">Remove %1$s from fleet</string>
+    <string name="action_save_assignments">Save Access</string>
+    <string name="error_invalid_google_email">Enter a valid Google account email address</string>
+    <string name="error_email_already_assigned">This email is already assigned to the fleet</string>
+    <string name="error_max_assigned_users">A fleet can have at most 100 assigned Google accounts</string>
+
+    <!-- Admin Feedback Messages -->
+    <string name="msg_admin_unlocked">Admin Mode unlocked — all enterprise fleets visible</string>
+    <string name="msg_admin_locked">Admin Mode locked</string>
+    <string name="msg_admin_bootstrap_complete">Enterprise Admin configured and unlocked</string>
+    <string name="msg_admin_code_updated">Admin Access Code updated</string>
+    <string name="msg_admin_added">Added %1$s as an Enterprise Admin</string>
+    <string name="msg_admin_removed">Removed %1$s from Enterprise Admins</string>
+    <string name="msg_admin_transferred">Admin role transferred to %1$s</string>
+    <string name="msg_fleet_members_updated">Updated Google account assignments for \"%1$s\"</string>
+    <string name="action_load_example_fleets">Load 3 Example Fleets</string>
+    <string name="loading_example_fleets">Loading example fleets…</string>
+    <string name="helper_example_fleet_passcodes">Starter fleet passcodes: North Region (north123) · Metro Express (metro123) · Pacific Heavy (pacific123)</string>
+    <string name="msg_example_fleets_loaded">Loaded %1$d fleet(s), %2$d vehicle(s), and %3$d waiver item(s)</string>
+    <string name="msg_example_fleets_already_loaded">All 3 example fleets are already loaded</string>
+</resources>

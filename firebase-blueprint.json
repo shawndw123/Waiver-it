@@ -1,0 +1,344 @@
+{
+  "entities": {
+    "EnterpriseStatus": {
+      "title": "EnterpriseStatus",
+      "description": "Non-PII enterprise initialization status flag indicating whether an initial Enterprise Admin and access code have been configured.",
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean",
+          "description": "Always true once initial enterprise admin setup completes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when enterprise admin setup was initialized (written via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "configured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminSecurityConfig": {
+      "title": "AdminSecurityConfig",
+      "description": "Admin-only security configuration storing the PBKDF2-HMAC-SHA256 salted hash of the Enterprise Admin access code.",
+      "type": "object",
+      "properties": {
+        "accessCodeHash": {
+          "type": "string",
+          "description": "Hex-encoded PBKDF2-HMAC-SHA256 hash of the admin access code."
+        },
+        "accessCodeSalt": {
+          "type": "string",
+          "description": "Hex-encoded 16-byte cryptographic salt for the admin access code."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Lowercase Google account email of the admin who set or rotated the access code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (written via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "accessCodeHash",
+        "accessCodeSalt",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "An authorized Enterprise Admin Google account (document ID is the lowercase Google email address).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase Google account email matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display label for this admin."
+        },
+        "primaryAdmin": {
+          "type": "boolean",
+          "description": "Whether this admin is designated as the primary enterprise admin."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Lowercase Google account email of the admin who granted admin privileges."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin role was granted (written via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "email",
+        "primaryAdmin",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Fleet": {
+      "title": "Fleet",
+      "description": "A named enterprise fleet secured by an optional fleet passcode and a list of assigned Google account emails.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the fleet."
+        },
+        "nameLower": {
+          "type": "string",
+          "description": "Lowercase trimmed fleet name for case-insensitive uniqueness checks."
+        },
+        "passcodeHash": {
+          "type": "string",
+          "description": "Hex-encoded PBKDF2-HMAC-SHA256 hash of the fleet passcode."
+        },
+        "passcodeSalt": {
+          "type": "string",
+          "description": "Hex-encoded 16-byte cryptographic salt for the fleet passcode."
+        },
+        "assignedEmails": {
+          "type": "array",
+          "description": "Bounded list (max 100) of lowercase Google account emails assigned to view and access this fleet."
+        },
+        "fleetAdminEmails": {
+          "type": "array",
+          "description": "Bounded list (max 100) of lowercase Google account emails designated by Enterprise Admins as Fleet Admins for this specific fleet (must be a subset of assignedEmails)."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who created this fleet."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (written via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "name",
+        "nameLower",
+        "passcodeHash",
+        "passcodeSalt",
+        "assignedEmails",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "A vehicle registered to a specific fleet, with identification details, assigned QR code, and denormalized fleet assignedEmails.",
+      "type": "object",
+      "properties": {
+        "fleetId": {
+          "type": "string",
+          "description": "Parent fleet document ID."
+        },
+        "assignedEmails": {
+          "type": "array",
+          "description": "Denormalized copy of parent fleet assignedEmails for secure flat query evaluation."
+        },
+        "registrationNumber": {
+          "type": "string",
+          "description": "Uppercase vehicle registration/plate number."
+        },
+        "serialNumber": {
+          "type": "string",
+          "description": "Uppercase vehicle serial number or VIN."
+        },
+        "make": {
+          "type": "string",
+          "description": "Vehicle manufacturer make."
+        },
+        "model": {
+          "type": "string",
+          "description": "Vehicle model name."
+        },
+        "year": {
+          "type": "integer",
+          "description": "4-digit vehicle model year (1900-2035)."
+        },
+        "qrCode": {
+          "type": "string",
+          "description": "Unique scannable QR code identifier assigned to this vehicle."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who registered this vehicle."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when registered (written via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "fleetId",
+        "assignedEmails",
+        "registrationNumber",
+        "serialNumber",
+        "make",
+        "model",
+        "year",
+        "qrCode",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WaiverItem": {
+      "title": "WaiverItem",
+      "description": "A non-safety cosmetic or minor wear waiver item logged on a vehicle.",
+      "type": "object",
+      "properties": {
+        "vehicleId": {
+          "type": "string",
+          "description": "Parent vehicle document ID."
+        },
+        "fleetId": {
+          "type": "string",
+          "description": "Parent fleet document ID."
+        },
+        "assignedEmails": {
+          "type": "array",
+          "description": "Denormalized copy of parent fleet assignedEmails for secure flat query evaluation."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "MINOR_DENT",
+            "PAINT_SCUFF",
+            "INTERIOR_WEAR",
+            "GLASS_CHIP",
+            "TRIM_DECAL",
+            "OTHER"
+          ],
+          "description": "Waiver item category key."
+        },
+        "areaLocation": {
+          "type": "string",
+          "description": "Location on the vehicle where the item is documented."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description of the non-safety cosmetic or minor wear item."
+        },
+        "safetyVerified": {
+          "type": "boolean",
+          "description": "Confirmed true that this item does not impact vehicle safety or serviceability."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether this waiver item has been repaired or resolved."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who logged this waiver item."
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when logged (written via FieldValue.serverTimestamp())."
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when marked resolved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "vehicleId",
+        "fleetId",
+        "assignedEmails",
+        "category",
+        "areaLocation",
+        "description",
+        "safetyVerified",
+        "resolved",
+        "createdByUid",
+        "recordedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/enterprise/status": {
+      "schema": {
+        "$ref": "#/entities/EnterpriseStatus"
+      },
+      "description": "Enterprise initialization state flag (non-PII)."
+    },
+    "/enterprise/admin_security": {
+      "schema": {
+        "$ref": "#/entities/AdminSecurityConfig"
+      },
+      "description": "Admin-only salted hash of the Enterprise Admin access code."
+    },
+    "/admins/{adminEmail}": {
+      "schema": {
+        "$ref": "#/entities/AdminAccount"
+      },
+      "description": "Authorized Enterprise Admin accounts keyed by lowercase Google email."
+    },
+    "/fleets/{fleetId}": {
+      "schema": {
+        "$ref": "#/entities/Fleet"
+      },
+      "description": "Enterprise fleets with optional passcode hashes and assigned Google account emails."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": {
+        "$ref": "#/entities/Vehicle"
+      },
+      "description": "Vehicles belonging to fleets with QR codes and denormalized fleet assignments."
+    },
+    "/waiverItems/{waiverId}": {
+      "schema": {
+        "$ref": "#/entities/WaiverItem"
+      },
+      "description": "Non-safety waiver items logged against vehicles."
+    }
+  }
+}

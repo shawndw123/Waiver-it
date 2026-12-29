@@ -1,0 +1,8 @@
+{
+  "name": "Waiver It",
+  "description": "Track a fleet of vehicles by registration number, serial number, make, model, and year, log non-safety waiver items, and search by registration number.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

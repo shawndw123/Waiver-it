@@ -1,0 +1,413 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() >= 3 &&
+             request.auth.token.email.size() <= 254 &&
+             request.auth.token.email_verified == true;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isEnterpriseConfigured() {
+      return exists(/databases/$(database)/documents/enterprise/status);
+    }
+
+    // Enterprise Admin check (top-tier role)
+    function isAdmin() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/admins/$(userEmail()));
+    }
+
+    function isAssignedEmailList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 100 &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // Safe accessor for fleetAdminEmails (backward-compatible with legacy fleet docs)
+    function fleetAdminsOf(data) {
+      return ('fleetAdminEmails' in data && data.fleetAdminEmails is list)
+        ? data.fleetAdminEmails
+        : [];
+    }
+
+    // Fleet Admin check for a specific fleet (middle-tier role, assigned only by Enterprise Admins)
+    function isFleetAdminOf(fleetId) {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/fleets/$(fleetId)) &&
+             userEmail() in fleetAdminsOf(get(/databases/$(database)/documents/fleets/$(fleetId)).data);
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidEnterpriseStatus(data) {
+      return data.keys().hasAll(['configured', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['configured', 'createdAt', 'updatedAt']) &&
+             data.configured == true &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminSecurity(data) {
+      return data.keys().hasAll(['accessCodeHash', 'accessCodeSalt', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['accessCodeHash', 'accessCodeSalt', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+             data.accessCodeHash is string && data.accessCodeHash.size() >= 32 && data.accessCodeHash.size() <= 128 &&
+             data.accessCodeSalt is string && data.accessCodeSalt.size() >= 16 && data.accessCodeSalt.size() <= 64 &&
+             isValidEmail(data.updatedByEmail) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminAccount(data, docEmail) {
+      return data.keys().hasAll(['email', 'primaryAdmin', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['email', 'displayName', 'primaryAdmin', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+             isValidEmail(data.email) &&
+             data.email == docEmail &&
+             (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 100)) &&
+             data.primaryAdmin is bool &&
+             isValidEmail(data.addedByEmail) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFleet(data) {
+      return data.keys().hasAll(['name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'assignedEmails', 'createdByUid', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'assignedEmails', 'fleetAdminEmails', 'createdByUid', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.nameLower is string && data.nameLower.size() >= 1 && data.nameLower.size() <= 80 &&
+             data.passcodeHash is string && data.passcodeHash.size() <= 128 &&
+             data.passcodeSalt is string && data.passcodeSalt.size() <= 64 &&
+             isAssignedEmailList(data.assignedEmails) &&
+             (!('fleetAdminEmails' in data) || (
+               isAssignedEmailList(data.fleetAdminEmails) &&
+               data.assignedEmails.hasAll(data.fleetAdminEmails)
+             )) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['fleetId', 'assignedEmails', 'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'createdByUid', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['fleetId', 'assignedEmails', 'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'createdByUid', 'createdAt', 'updatedAt']) &&
+             isValidId(data.fleetId) &&
+             isAssignedEmailList(data.assignedEmails) &&
+             data.registrationNumber is string && data.registrationNumber.size() >= 1 && data.registrationNumber.size() <= 32 &&
+             data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 64 &&
+             data.make is string && data.make.size() >= 1 && data.make.size() <= 60 &&
+             data.model is string && data.model.size() >= 1 && data.model.size() <= 60 &&
+             data.year is int && data.year >= 1900 && data.year <= 2035 &&
+             data.qrCode is string && data.qrCode.size() >= 1 && data.qrCode.size() <= 128 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWaiverCategory(cat) {
+      return cat is string &&
+             cat in ['MINOR_DENT', 'PAINT_SCUFF', 'INTERIOR_WEAR', 'GLASS_CHIP', 'TRIM_DECAL', 'OTHER'];
+    }
+
+    function isValidWaiverItem(data) {
+      return data.keys().hasAll(['vehicleId', 'fleetId', 'assignedEmails', 'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'createdByUid', 'recordedAt', 'updatedAt']) &&
+             data.keys().hasOnly(['vehicleId', 'fleetId', 'assignedEmails', 'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'createdByUid', 'recordedAt', 'resolvedAt', 'updatedAt']) &&
+             isValidId(data.vehicleId) &&
+             isValidId(data.fleetId) &&
+             isAssignedEmailList(data.assignedEmails) &&
+             isValidWaiverCategory(data.category) &&
+             data.areaLocation is string && data.areaLocation.size() >= 1 && data.areaLocation.size() <= 120 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+             data.safetyVerified == true &&
+             data.resolved is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.recordedAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('resolvedAt' in data) || data.resolvedAt == null || isValidTimestamp(data.resolvedAt));
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Enterprise Status (Non-PII initialization flag)
+    match /enterprise/status {
+      allow get: if hasVerifiedEmail();
+      allow list: if false;
+
+      // Atomic first-run bootstrap: only when enterprise is not yet configured,
+      // and must atomically create admin_security + caller's own admin document
+      allow create: if hasVerifiedEmail() &&
+                       isValidEnterpriseStatus(incoming()) &&
+                       !isEnterpriseConfigured() &&
+                       existsAfter(/databases/$(database)/documents/enterprise/admin_security) &&
+                       existsAfter(/databases/$(database)/documents/admins/$(userEmail()));
+
+      allow update: if isAdmin() &&
+                       isValidEnterpriseStatus(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 2. Enterprise Admin Security Config (Salted PBKDF2 hash of Admin Access Code - Admin-only)
+    match /enterprise/admin_security {
+      allow get: if isAdmin();
+      allow list: if false;
+
+      allow create: if hasVerifiedEmail() &&
+                       isValidAdminSecurity(incoming()) &&
+                       incoming().updatedByEmail == userEmail() &&
+                       !isEnterpriseConfigured() &&
+                       existsAfter(/databases/$(database)/documents/enterprise/status) &&
+                       existsAfter(/databases/$(database)/documents/admins/$(userEmail()));
+
+      allow update: if isAdmin() &&
+                       isValidAdminSecurity(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedByEmail == userEmail() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['accessCodeHash', 'accessCodeSalt', 'updatedByEmail', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 3. Authorized Enterprise Admins (keyed by lowercase Google account email)
+    match /admins/{adminEmail} {
+      // Non-admins can only check their own email path (returns not-found without leaking other admins)
+      allow get: if hasVerifiedEmail() &&
+                    isValidEmail(adminEmail) &&
+                    (adminEmail == userEmail() || isAdmin());
+
+      // Only verified Enterprise Admins can list all admin accounts
+      allow list: if isAdmin();
+
+      // Create either via atomic initial bootstrap OR by an existing verified Enterprise Admin
+      allow create: if hasVerifiedEmail() &&
+                       isValidEmail(adminEmail) &&
+                       isValidAdminAccount(incoming(), adminEmail) &&
+                       incoming().addedByEmail == userEmail() && (
+                         (
+                           !isEnterpriseConfigured() &&
+                           adminEmail == userEmail() &&
+                           incoming().primaryAdmin == true &&
+                           existsAfter(/databases/$(database)/documents/enterprise/status) &&
+                           existsAfter(/databases/$(database)/documents/enterprise/admin_security)
+                         ) ||
+                         isAdmin()
+                       );
+
+      allow update: if isAdmin() &&
+                       isValidEmail(adminEmail) &&
+                       isValidAdminAccount(incoming(), adminEmail) &&
+                       incoming().email == existing().email &&
+                       incoming().addedByEmail == existing().addedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'primaryAdmin', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidEmail(adminEmail);
+    }
+
+    // 4. Enterprise Fleets (strict fleet isolation + 3-tier update rules)
+    match /fleets/{fleetId} {
+      allow get: if hasVerifiedEmail() &&
+                    isValidId(fleetId) &&
+                    (isAdmin() || userEmail() in existing().assignedEmails);
+
+      allow list: if hasVerifiedEmail() &&
+                     (isAdmin() || userEmail() in existing().assignedEmails);
+
+      // Only Enterprise Admins can create new fleets
+      allow create: if isAdmin() &&
+                       isValidId(fleetId) &&
+                       isValidFleet(incoming()) &&
+                       incoming().createdByUid == request.auth.uid;
+
+      // 3-Tier Update:
+      // - Tier 1 (Enterprise Admin): can update name, passcode, assignedEmails, and fleetAdminEmails
+      // - Tier 2 (Fleet Admin of this fleet): can update name, passcode, and assignedEmails,
+      //   but CANNOT modify fleetAdminEmails and must keep all fleetAdminEmails in assignedEmails
+      // - Tier 3 (Regular Assigned Member): can update name and passcode,
+      //   cannot modify assignedEmails or fleetAdminEmails
+      allow update: if hasVerifiedEmail() &&
+                       isValidId(fleetId) &&
+                       isValidFleet(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'assignedEmails', 'fleetAdminEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in fleetAdminsOf(existing()) &&
+                           fleetAdminsOf(incoming()) == fleetAdminsOf(existing()) &&
+                           incoming().assignedEmails.hasAll(fleetAdminsOf(existing())) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'assignedEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails &&
+                           fleetAdminsOf(incoming()) == fleetAdminsOf(existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      // Only Enterprise Admins can delete fleets
+      allow delete: if isAdmin() && isValidId(fleetId);
+    }
+
+    // 5. Vehicles (denormalized assignedEmails from parent fleet)
+    match /vehicles/{vehicleId} {
+      allow get: if hasVerifiedEmail() &&
+                    isValidId(vehicleId) &&
+                    (isAdmin() || userEmail() in existing().assignedEmails);
+
+      allow list: if hasVerifiedEmail() &&
+                     (isAdmin() || userEmail() in existing().assignedEmails);
+
+      allow create: if hasVerifiedEmail() &&
+                       isValidId(vehicleId) &&
+                       isValidVehicle(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       exists(/databases/$(database)/documents/fleets/$(incoming().fleetId)) &&
+                       incoming().assignedEmails == get(/databases/$(database)/documents/fleets/$(incoming().fleetId)).data.assignedEmails &&
+                       (
+                         isAdmin() ||
+                         userEmail() in get(/databases/$(database)/documents/fleets/$(incoming().fleetId)).data.assignedEmails
+                       );
+
+      allow update: if hasVerifiedEmail() &&
+                       isValidId(vehicleId) &&
+                       isValidVehicle(incoming()) &&
+                       incoming().fleetId == existing().fleetId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'assignedEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isFleetAdminOf(existing().fleetId) &&
+                           incoming().assignedEmails == getAfter(/databases/$(database)/documents/fleets/$(existing().fleetId)).data.assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'assignedEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if hasVerifiedEmail() &&
+                       isValidId(vehicleId) &&
+                       (isAdmin() || userEmail() in existing().assignedEmails);
+    }
+
+    // 6. Waiver Items (denormalized assignedEmails from parent fleet)
+    match /waiverItems/{waiverId} {
+      allow get: if hasVerifiedEmail() &&
+                    isValidId(waiverId) &&
+                    (isAdmin() || userEmail() in existing().assignedEmails);
+
+      allow list: if hasVerifiedEmail() &&
+                     (isAdmin() || userEmail() in existing().assignedEmails);
+
+      allow create: if hasVerifiedEmail() &&
+                       isValidId(waiverId) &&
+                       isValidWaiverItem(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)) &&
+                       get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.fleetId == incoming().fleetId &&
+                       incoming().assignedEmails == get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.assignedEmails &&
+                       (
+                         isAdmin() ||
+                         userEmail() in get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.assignedEmails
+                       );
+
+      allow update: if hasVerifiedEmail() &&
+                       isValidId(waiverId) &&
+                       isValidWaiverItem(incoming()) &&
+                       incoming().vehicleId == existing().vehicleId &&
+                       incoming().fleetId == existing().fleetId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().recordedAt == existing().recordedAt && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'resolvedAt', 'assignedEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isFleetAdminOf(existing().fleetId) &&
+                           incoming().assignedEmails == getAfter(/databases/$(database)/documents/fleets/$(existing().fleetId)).data.assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'resolvedAt', 'assignedEmails', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'resolvedAt', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if hasVerifiedEmail() &&
+                       isValidId(waiverId) &&
+                       (isAdmin() || userEmail() in existing().assignedEmails);
+    }
+  }
+}
