@@ -34,7 +34,7 @@ object QrCodeGenerator {
         return try {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 1,
+                EncodeHintType.MARGIN to 2,
                 EncodeHintType.CHARACTER_SET to "UTF-8"
             )
             val bitMatrix = QRCodeWriter().encode(

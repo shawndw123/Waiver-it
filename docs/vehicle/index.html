@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#15273B">
+  <title>Open in Waiver It</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --navy: #15273b;
+      --navy-hover: #1e3752;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #cbd5e1;
+      --accent-soft: #e0f2fe;
+      --accent-text: #0c4a6e;
+      --warn-bg: #fff7ed;
+      --warn-border: #fdba74;
+      --warn-text: #9a3412;
+      --shadow: 0 18px 42px -18px rgba(15, 23, 42, 0.22);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b131e;
+        --surface: #132030;
+        --surface-subtle: #0f1a28;
+        --navy: #1e3a5f;
+        --navy-hover: #284b7a;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --border: #253850;
+        --accent-soft: rgba(56, 189, 248, 0.14);
+        --accent-text: #7dd3fc;
+        --warn-bg: rgba(251, 146, 60, 0.12);
+        --warn-border: rgba(251, 146, 60, 0.4);
+        --warn-text: #fdba74;
+        --shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.55);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .header {
+      background: #15273b;
+      color: #ffffff;
+      padding: 22px 24px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      margin: 3px 0 0;
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .content {
+      padding: 24px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      line-height: 1.25;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      font-size: 0.94rem;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .code-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+
+    .code-label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .code-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 1.18rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .notice {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-size: 0.86rem;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .notice.visible {
+      display: block;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.99);
+    }
+
+    .btn-primary {
+      background: var(--navy);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--navy-hover);
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-subtle);
+    }
+
+    .footnote {
+      margin: 18px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <header class="header">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <path d="M14 14h3v3h-3z"></path>
+          <path d="M20 14v3h-3"></path>
+          <path d="M14 20h6"></path>
+        </svg>
+      </div>
+      <div>
+        <p class="brand-title">Waiver It</p>
+        <p class="brand-sub">Fleet Vehicle Waiver Ledger</p>
+      </div>
+    </header>
+
+    <section class="content">
+      <div id="status-pill" class="status-pill">Vehicle QR Link</div>
+      <h1 id="headline">Opening vehicle in Waiver It</h1>
+      <p id="subtitle" class="subtitle">
+        Tap the button below if the Waiver It app does not open automatically.
+      </p>
+
+      <div id="code-box" class="code-box">
+        <span class="code-label">Vehicle QR Code</span>
+        <span id="code-value" class="code-value"></span>
+      </div>
+
+      <div id="fallback-notice" class="notice" role="status">
+        Waiver It was not detected on this device. Install the Waiver It Android app, then tap <strong>Open in Waiver It</strong> again.
+      </div>
+
+      <div id="actions" class="actions">
+        <a id="open-app-btn" class="btn btn-primary" href="#" rel="nofollow">
+          Open in Waiver It
+        </a>
+        <button id="copy-code-btn" type="button" class="btn btn-secondary">
+          Copy Vehicle Code
+        </button>
+      </div>
+
+      <p id="footnote" class="footnote">
+        Vehicle records are protected by fleet access controls inside Waiver It. Sign in with your authorized fleet account to view active waivers.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var APP_PACKAGE = "com.aistudio.fleetledger.mnbfjj";
+      var CANONICAL_BASE = "https://shawndw123.github.io/Waiver-it/vehicle/";
+      var MAX_CODE_LENGTH = 128;
+
+      function sanitizeCode(raw) {
+        if (!raw) return "";
+        var cleaned = String(raw)
+          .replace(/[\u0000-\u001F\u007F]/g, "")
+          .trim()
+          .slice(0, MAX_CODE_LENGTH);
+        if (/^(javascript|data|vbscript|file|intent|http|https):/i.test(cleaned)) {
+          return "";
+        }
+        return cleaned;
+      }
+
+      function extractCodeFromLocation() {
+        var params = new URLSearchParams(window.location.search);
+        var fromQuery = sanitizeCode(params.get("code"));
+        if (fromQuery) return fromQuery;
+
+        var path = window.location.pathname || "";
+        var match = path.match(/\/vehicle\/([^/?#]+)/i);
+        if (match && match[1] && match[1].toLowerCase() !== "index.html") {
+          try {
+            return sanitizeCode(decodeURIComponent(match[1]));
+          } catch (_) {
+            return sanitizeCode(match[1]);
+          }
+        }
+        return "";
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var isFallbackReturn = params.get("fallback") === "1";
+      var code = extractCodeFromLocation();
+
+      var statusPill = document.getElementById("status-pill");
+      var headline = document.getElementById("headline");
+      var subtitle = document.getElementById("subtitle");
+      var codeBox = document.getElementById("code-box");
+      var codeValue = document.getElementById("code-value");
+      var fallbackNotice = document.getElementById("fallback-notice");
+      var openAppBtn = document.getElementById("open-app-btn");
+      var copyCodeBtn = document.getElementById("copy-code-btn");
+      var actions = document.getElementById("actions");
+
+      if (!code) {
+        statusPill.textContent = "Missing Vehicle Code";
+        headline.textContent = "No vehicle code found";
+        subtitle.textContent = "This link does not contain a valid Waiver It vehicle code. Scan a vehicle QR sticker with your camera or open Waiver It directly.";
+        codeBox.classList.add("hidden");
+        actions.classList.add("hidden");
+        return;
+      }
+
+      var encodedCode = encodeURIComponent(code);
+      var fallbackUrl = CANONICAL_BASE + "?code=" + encodedCode + "&fallback=1";
+      var androidIntentUrl =
+        "intent://vehicle?code=" +
+        encodedCode +
+        "#Intent;scheme=waiverit;package=" +
+        APP_PACKAGE +
+        ";S.browser_fallback_url=" +
+        encodeURIComponent(fallbackUrl) +
+        ";end";
+      var customSchemeUrl = "waiverit://vehicle?code=" + encodedCode;
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+
+      codeValue.textContent = code;
+      openAppBtn.setAttribute("href", isAndroid ? androidIntentUrl : customSchemeUrl);
+
+      if (isFallbackReturn) {
+        statusPill.textContent = "App Not Detected";
+        headline.textContent = "Open in Waiver It";
+        subtitle.textContent = "Use the button below once Waiver It is installed on your Android device, or copy the code to search inside the app.";
+        fallbackNotice.classList.add("visible");
+      } else if (!isAndroid) {
+        statusPill.textContent = "Android App Link";
+        headline.textContent = "Open in Waiver It";
+        subtitle.textContent = "Scan this QR code on an Android device with Waiver It installed, or copy the vehicle code below.";
+      }
+
+      copyCodeBtn.addEventListener("click", function () {
+        var resetLabel = function () {
+          window.setTimeout(function () {
+            copyCodeBtn.textContent = "Copy Vehicle Code";
+          }, 1800);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () {
+            copyCodeBtn.textContent = "Copied Vehicle Code";
+            resetLabel();
+          }).catch(function () {
+            copyCodeBtn.textContent = "Copy failed";
+            resetLabel();
+          });
+        } else {
+          var helper = document.createElement("textarea");
+          helper.value = code;
+          helper.setAttribute("readonly", "");
+          helper.style.position = "fixed";
+          helper.style.opacity = "0";
+          document.body.appendChild(helper);
+          helper.select();
+          try {
+            document.execCommand("copy");
+            copyCodeBtn.textContent = "Copied Vehicle Code";
+          } catch (_) {
+            copyCodeBtn.textContent = "Copy failed";
+          }
+          document.body.removeChild(helper);
+          resetLabel();
+        }
+      });
+
+      if (isAndroid && !isFallbackReturn) {
+        window.setTimeout(function () {
+          window.location.href = androidIntentUrl;
+        }, 120);
+      }
+    })();
+  </script>
+</body>
+</html>

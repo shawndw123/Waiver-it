@@ -186,22 +186,55 @@ class MultiFleetTrackerTest {
     @Test
     fun vehicleDeepLink_buildsAndParsesCleanlyWithoutDoubleWrapping() {
         val uri = VehicleDeepLink.buildUri("WIT-NR4821")
-        assertEquals("waiverit://vehicle?code=WIT-NR4821", uri)
+        assertEquals("https://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-NR4821", uri)
         assertEquals("WIT-NR4821", VehicleDeepLink.extractCode(uri))
-        // Building from an existing deep link must not double-wrap
-        assertEquals("waiverit://vehicle?code=WIT-NR4821", VehicleDeepLink.buildUri(uri))
+        // Building from an existing HTTPS deep link must not double-wrap
+        assertEquals("https://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-NR4821", VehicleDeepLink.buildUri(uri))
 
-        // Path-based and URL-encoded URIs
+        // Legacy custom-scheme builder and parser remain backward compatible
+        val legacyUri = VehicleDeepLink.buildAppUri("WIT-NR4821")
+        assertEquals("waiverit://vehicle?code=WIT-NR4821", legacyUri)
+        assertEquals("WIT-NR4821", VehicleDeepLink.extractCode(legacyUri))
+        assertEquals("https://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-NR4821", VehicleDeepLink.buildUri(legacyUri))
+
+        // HTTPS variations: without trailing slash, lowercase path, URL-encoded query, path segment
+        assertEquals(
+            "WIT-FL 4829",
+            VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle?code=WIT-FL%204829")
+        )
+        assertEquals(
+            "WIT-LOWER-77",
+            VehicleDeepLink.extractCode("https://shawndw123.github.io/waiver-it/vehicle/?code=WIT-LOWER-77")
+        )
+        assertEquals(
+            "WIT-PATH-02",
+            VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle/WIT-PATH-02")
+        )
+        assertEquals(
+            "WIT-PARAM-88",
+            VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle/?foo=bar&code=WIT-PARAM-88&fallback=1")
+        )
+
+        // Legacy path-based and URL-encoded URIs
         assertEquals("WIT-FL 4829", VehicleDeepLink.extractCode("waiverit://vehicle?code=WIT-FL%204829"))
         assertEquals("WIT-METRO-01", VehicleDeepLink.extractCode("waiverit://vehicle/WIT-METRO-01"))
 
         // Plain QR stickers pass through cleanly (with control chars stripped)
         assertEquals("WIT-PLAIN-99", VehicleDeepLink.extractCode("  WIT-PLAIN-99\n\t "))
 
-        // Malformed or unknown-host waiverit:// URIs are rejected
+        // Malformed, insecure, or untrusted-host URIs are rejected
+        assertEquals("", VehicleDeepLink.extractCode("http://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.extractCode("https://evil.example.com/Waiver-it/vehicle/?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.extractCode("https://user@shawndw123.github.io/Waiver-it/vehicle/?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle-other/?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle/"))
+        assertEquals("", VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle/index.html"))
         assertEquals("", VehicleDeepLink.extractCode("waiverit://other?code=WIT-123"))
         assertEquals("", VehicleDeepLink.extractCode("waiverit://vehicle"))
+        assertEquals("", VehicleDeepLink.extractCode("javascript:alert(1)"))
+        assertEquals("", VehicleDeepLink.extractCode("data:text/html,abc"))
         assertEquals("", VehicleDeepLink.extractCode("   "))
+        assertEquals("", VehicleDeepLink.parseDeepLinkUri("WIT-PLAIN-99"))
     }
 
     @Test

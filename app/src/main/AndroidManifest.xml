@@ -38,6 +38,21 @@
                     android:host="vehicle"
                     android:scheme="waiverit" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="shawndw123.github.io"
+                    android:pathPrefix="/Waiver-it/vehicle"
+                    android:scheme="https" />
+                <data
+                    android:host="shawndw123.github.io"
+                    android:pathPrefix="/waiver-it/vehicle"
+                    android:scheme="https" />
+            </intent-filter>
         </activity>
 
         <provider
