@@ -37,7 +37,9 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Shield
@@ -525,15 +527,27 @@ fun AdminLockedGateCard(
 @Composable
 fun AccountMenuDialog(
     userEmail: String,
+    username: String,
     displayName: String,
     isAdmin: Boolean,
     isAdminUnlocked: Boolean,
     isAnyFleetAdmin: Boolean = false,
     onDismiss: () -> Unit,
+    onUpdateUsername: (username: String, onResult: (Result<String>) -> Unit) -> Unit,
     onUnlockAdminClick: () -> Unit,
     onLockAdminClick: () -> Unit,
     onSignOutClick: () -> Unit
 ) {
+    var showEditUsernameDialog by remember { mutableStateOf(false) }
+
+    if (showEditUsernameDialog) {
+        EditUsernameDialog(
+            currentUsername = username,
+            onDismiss = { showEditUsernameDialog = false },
+            onSaveUsername = onUpdateUsername
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -546,7 +560,7 @@ fun AccountMenuDialog(
         },
         title = {
             Text(
-                text = displayName.ifBlank { stringResource(R.string.account_dialog_title) },
+                text = username.ifBlank { displayName.ifBlank { stringResource(R.string.account_dialog_title) } },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -563,10 +577,28 @@ fun AccountMenuDialog(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (username.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Badge,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.label_account_username)}: $username",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                         Text(
                             text = userEmail,
                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -597,6 +629,22 @@ fun AccountMenuDialog(
                             )
                         }
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { showEditUsernameDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("account_edit_username_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_edit_username))
                 }
 
                 if (isAdmin) {

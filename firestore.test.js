@@ -43,6 +43,23 @@ function unverifiedCtx(uid, email) {
   });
 }
 
+const ADMIN_USERNAME = "PrimaryAdmin";
+const MEMBER_USERNAME = "DriverOne";
+
+async function seedUserProfile(uid, email, username) {
+  const past = new Date(Date.now() - 10000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("userProfiles").doc(uid).set({
+      uid,
+      email: email.toLowerCase(),
+      username,
+      usernameLower: username.toLowerCase(),
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+}
+
 async function seedBootstrappedEnterprise() {
   const past = new Date(Date.now() - 10000);
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -64,6 +81,22 @@ async function seedBootstrappedEnterprise() {
       displayName: "Primary Admin",
       primaryAdmin: true,
       addedByEmail: ADMIN_EMAIL,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("userProfiles").doc(ADMIN_UID).set({
+      uid: ADMIN_UID,
+      email: ADMIN_EMAIL,
+      username: ADMIN_USERNAME,
+      usernameLower: ADMIN_USERNAME.toLowerCase(),
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("userProfiles").doc(MEMBER_UID).set({
+      uid: MEMBER_UID,
+      email: MEMBER_EMAIL,
+      username: MEMBER_USERNAME,
+      usernameLower: MEMBER_USERNAME.toLowerCase(),
       createdAt: past,
       updatedAt: past,
     });
@@ -321,9 +354,26 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
     })
   );
 
-  // Assigned member adds vehicle to fleet_a with synced assignedEmails
+  // Regular assigned member CANNOT add a vehicle (only Fleet Admin or Enterprise Admin can)
+  await assertFails(
+    memberDb.collection("vehicles").doc("veh_member_denied").set({
+      fleetId: "fleet_a",
+      assignedEmails: [MEMBER_EMAIL],
+      registrationNumber: "FL-4829M",
+      serialNumber: "1FTBW2CM5MKA12340",
+      make: "Ford",
+      model: "Transit 250",
+      year: 2024,
+      qrCode: "WIT-FL4829M",
+      createdByUid: MEMBER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Enterprise Admin adds vehicle to fleet_a with synced assignedEmails
   await assertSucceeds(
-    memberDb.collection("vehicles").doc("veh_1").set({
+    adminDb.collection("vehicles").doc("veh_1").set({
       fleetId: "fleet_a",
       assignedEmails: [MEMBER_EMAIL],
       registrationNumber: "FL-4829A",
@@ -332,7 +382,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
       model: "Transit 250",
       year: 2024,
       qrCode: "WIT-FL4829A",
-      createdByUid: MEMBER_UID,
+      createdByUid: ADMIN_UID,
       createdAt: now,
       updatedAt: now,
     })
@@ -340,7 +390,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
 
   // Reject vehicle with @DocumentId `id` field or ghost field (Shadow Update Test)
   await assertFails(
-    memberDb.collection("vehicles").doc("veh_ghost").set({
+    adminDb.collection("vehicles").doc("veh_ghost").set({
       id: "veh_ghost",
       fleetId: "fleet_a",
       assignedEmails: [MEMBER_EMAIL],
@@ -350,7 +400,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
       model: "E-Transit",
       year: 2024,
       qrCode: "WIT-FL9999Z",
-      createdByUid: MEMBER_UID,
+      createdByUid: ADMIN_UID,
       createdAt: now,
       updatedAt: now,
     })
@@ -358,7 +408,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
 
   // Reject future timestamp
   await assertFails(
-    memberDb.collection("vehicles").doc("veh_future").set({
+    adminDb.collection("vehicles").doc("veh_future").set({
       fleetId: "fleet_a",
       assignedEmails: [MEMBER_EMAIL],
       registrationNumber: "FL-2099",
@@ -367,7 +417,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
       model: "Transit",
       year: 2024,
       qrCode: "WIT-FL2099",
-      createdByUid: MEMBER_UID,
+      createdByUid: ADMIN_UID,
       createdAt: new Date(Date.now() + 60000),
       updatedAt: new Date(Date.now() + 60000),
     })
@@ -387,7 +437,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
   );
   await assertSucceeds(adminDb.collection("vehicles").get());
 
-  // Assigned member logs a non-safety waiver item on veh_1
+  // Assigned member logs a non-safety waiver item on veh_1 with verified username
   await assertSucceeds(
     memberDb.collection("waiverItems").doc("waiver_1").set({
       vehicleId: "veh_1",
@@ -399,6 +449,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
       safetyVerified: true,
       resolved: false,
       createdByUid: MEMBER_UID,
+      createdByUsername: MEMBER_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -416,6 +467,7 @@ test("Vehicles and waiver items enforce parent fleet assignment, schema bounds, 
       safetyVerified: false,
       resolved: false,
       createdByUid: MEMBER_UID,
+      createdByUsername: MEMBER_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -538,6 +590,7 @@ test("Verified admin can seed 3 example fleets in 3 sequential batches; non-admi
         safetyVerified: true,
         resolved: false,
         createdByUid: ADMIN_UID,
+        createdByUsername: ADMIN_USERNAME,
         recordedAt: now,
         updatedAt: now,
       });
@@ -634,6 +687,7 @@ test("User assigned to North Region Logistics cannot see or access Metro Express
       safetyVerified: true,
       resolved: false,
       createdByUid: ADMIN_UID,
+      createdByUsername: ADMIN_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -649,6 +703,7 @@ test("User assigned to North Region Logistics cannot see or access Metro Express
       safetyVerified: true,
       resolved: false,
       createdByUid: ADMIN_UID,
+      createdByUsername: ADMIN_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -754,6 +809,7 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
       safetyVerified: true,
       resolved: false,
       createdByUid: ADMIN_UID,
+      createdByUsername: ADMIN_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -951,6 +1007,7 @@ test("Assigned members and Fleet Admins can leave a fleet themselves but cannot 
       safetyVerified: true,
       resolved: false,
       createdByUid: ADMIN_UID,
+      createdByUsername: ADMIN_USERNAME,
       recordedAt: now,
       updatedAt: now,
     })
@@ -1114,6 +1171,310 @@ test("Membership limits enforce 1 fleet max for regular members, 3 fleets max fo
   await assertSucceeds(memberDb.collection("userMemberships").doc(MEMBER_EMAIL).get());
   await assertSucceeds(fleetAdminDb.collection("userMemberships").doc(MEMBER_EMAIL).get());
 });
+
+// 11. Mandatory User Profiles & Anti-Spoofing Waiver Username Attribution
+test("User profiles are owner-scoped with validated usernames and waiver creation requires matching profile username", async () => {
+  await seedBootstrappedEnterprise();
+  const adminDb = verifiedCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const otherDb = verifiedCtx(OTHER_UID, OTHER_EMAIL).firestore();
+  const memberDb = verifiedCtx(MEMBER_UID, MEMBER_EMAIL).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  // Seed fleet and vehicle assigned to OTHER_EMAIL and MEMBER_EMAIL
+  await assertSucceeds(
+    adminDb.collection("fleets").doc("fleet_u").set({
+      name: "Urban Vans",
+      nameLower: "urban vans",
+      passcodeHash: SAMPLE_HASH,
+      passcodeSalt: SAMPLE_SALT,
+      assignedEmails: [OTHER_EMAIL, MEMBER_EMAIL],
+      fleetAdminEmails: [],
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("vehicles").doc("veh_u1").set({
+      fleetId: "fleet_u",
+      assignedEmails: [OTHER_EMAIL, MEMBER_EMAIL],
+      registrationNumber: "UV-100",
+      serialNumber: "SN-UV-100",
+      make: "Ford",
+      model: "Transit",
+      year: 2024,
+      qrCode: "WIT-UV100",
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Unauthenticated or cross-user access to userProfiles fails
+  await assertFails(otherDb.collection("userProfiles").get());
+  await assertFails(otherDb.collection("userProfiles").doc(MEMBER_UID).get());
+  await assertFails(
+    otherDb.collection("userProfiles").doc(MEMBER_UID).set({
+      uid: MEMBER_UID,
+      email: MEMBER_EMAIL,
+      username: "HijackName",
+      usernameLower: "hijackname",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Invalid usernames (too short, invalid char, leading space) fail
+  await assertFails(
+    otherDb.collection("userProfiles").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      email: OTHER_EMAIL,
+      username: "ab",
+      usernameLower: "ab",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    otherDb.collection("userProfiles").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      email: OTHER_EMAIL,
+      username: "bad!name",
+      usernameLower: "bad!name",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    otherDb.collection("userProfiles").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      email: OTHER_EMAIL,
+      username: " LeadingSpace",
+      usernameLower: " leadingspace",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Waiver creation FAILS before OTHER_UID has created their userProfile
+  await assertFails(
+    otherDb.collection("waiverItems").doc("waiver_no_profile").set({
+      vehicleId: "veh_u1",
+      fleetId: "fleet_u",
+      assignedEmails: [OTHER_EMAIL, MEMBER_EMAIL],
+      category: "PAINT_SCUFF",
+      areaLocation: "Side door",
+      description: "Scuff",
+      safetyVerified: true,
+      resolved: false,
+      createdByUid: OTHER_UID,
+      createdByUsername: "UnregisteredUser",
+      recordedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // OTHER_UID creates their own valid profile -> SUCCEEDS
+  await assertSucceeds(
+    otherDb.collection("userProfiles").doc(OTHER_UID).set({
+      uid: OTHER_UID,
+      email: OTHER_EMAIL,
+      username: "Alex Rivera",
+      usernameLower: "alex rivera",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(otherDb.collection("userProfiles").doc(OTHER_UID).get());
+
+  // OTHER_UID cannot spoof a different username on waiver creation
+  await assertFails(
+    otherDb.collection("waiverItems").doc("waiver_spoof").set({
+      vehicleId: "veh_u1",
+      fleetId: "fleet_u",
+      assignedEmails: [OTHER_EMAIL, MEMBER_EMAIL],
+      category: "PAINT_SCUFF",
+      areaLocation: "Side door",
+      description: "Scuff",
+      safetyVerified: true,
+      resolved: false,
+      createdByUid: OTHER_UID,
+      createdByUsername: "PrimaryAdmin",
+      recordedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // OTHER_UID creates waiver with their exact saved username -> SUCCEEDS
+  await assertSucceeds(
+    otherDb.collection("waiverItems").doc("waiver_valid").set({
+      vehicleId: "veh_u1",
+      fleetId: "fleet_u",
+      assignedEmails: [OTHER_EMAIL, MEMBER_EMAIL],
+      category: "PAINT_SCUFF",
+      areaLocation: "Side door",
+      description: "Scuff",
+      safetyVerified: true,
+      resolved: false,
+      createdByUid: OTHER_UID,
+      createdByUsername: "Alex Rivera",
+      recordedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Nobody can tamper with createdByUsername on an existing waiver update
+  await assertFails(
+    memberDb.collection("waiverItems").doc("waiver_valid").update({
+      createdByUsername: "DriverOne",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Owner can update their own username; cannot delete profile
+  await assertSucceeds(
+    otherDb.collection("userProfiles").doc(OTHER_UID).update({
+      username: "Alex.R",
+      usernameLower: "alex.r",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(otherDb.collection("userProfiles").doc(OTHER_UID).delete());
+});
+
+// 12. Fleet Admin+ Vehicle Creation and Deletion Enforcement
+test("Only Fleet Admins of that fleet or Enterprise Admins can add or remove vehicles; regular members can still log waivers", async () => {
+  await seedBootstrappedEnterprise();
+  const adminDb = verifiedCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const fleetAdminUid = "fa_veh_uid";
+  const fleetAdminEmail = "fa.north@company.com";
+  await seedUserProfile(fleetAdminUid, fleetAdminEmail, "NorthLead");
+  const fleetAdminDb = verifiedCtx(fleetAdminUid, fleetAdminEmail).firestore();
+  const memberDb = verifiedCtx(MEMBER_UID, MEMBER_EMAIL).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  await assertSucceeds(
+    adminDb.collection("fleets").doc("north_fleet").set({
+      name: "North Fleet",
+      nameLower: "north fleet",
+      passcodeHash: SAMPLE_HASH,
+      passcodeSalt: SAMPLE_SALT,
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      fleetAdminEmails: [fleetAdminEmail],
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("fleets").doc("metro_fleet").set({
+      name: "Metro Fleet",
+      nameLower: "metro fleet",
+      passcodeHash: SAMPLE_HASH,
+      passcodeSalt: SAMPLE_SALT,
+      assignedEmails: [fleetAdminEmail],
+      fleetAdminEmails: [],
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Fleet Admin of north_fleet CAN add a vehicle to north_fleet
+  await assertSucceeds(
+    fleetAdminDb.collection("vehicles").doc("veh_fa_1").set({
+      fleetId: "north_fleet",
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      registrationNumber: "NF-200",
+      serialNumber: "SN-NF-200",
+      make: "Ford",
+      model: "Transit",
+      year: 2024,
+      qrCode: "WIT-NF200",
+      createdByUid: fleetAdminUid,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Fleet Admin of north_fleet CANNOT add a vehicle to metro_fleet where they are only a regular member
+  await assertFails(
+    fleetAdminDb.collection("vehicles").doc("veh_metro_denied").set({
+      fleetId: "metro_fleet",
+      assignedEmails: [fleetAdminEmail],
+      registrationNumber: "MF-200",
+      serialNumber: "SN-MF-200",
+      make: "Ford",
+      model: "Transit",
+      year: 2024,
+      qrCode: "WIT-MF200",
+      createdByUid: fleetAdminUid,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Enterprise Admin CAN add a vehicle to metro_fleet
+  await assertSucceeds(
+    adminDb.collection("vehicles").doc("veh_metro_1").set({
+      fleetId: "metro_fleet",
+      assignedEmails: [fleetAdminEmail],
+      registrationNumber: "MF-100",
+      serialNumber: "SN-MF-100",
+      make: "Ford",
+      model: "Transit",
+      year: 2024,
+      qrCode: "WIT-MF100",
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Regular member of north_fleet CANNOT add or delete vehicles, even on their assigned fleet
+  await assertFails(
+    memberDb.collection("vehicles").doc("veh_member_denied").set({
+      fleetId: "north_fleet",
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      registrationNumber: "NF-999",
+      serialNumber: "SN-NF-999",
+      make: "Ford",
+      model: "Transit",
+      year: 2024,
+      qrCode: "WIT-NF999",
+      createdByUid: MEMBER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(memberDb.collection("vehicles").doc("veh_fa_1").delete());
+
+  // Regular member CAN still log a waiver item on veh_fa_1
+  await assertSucceeds(
+    memberDb.collection("waiverItems").doc("waiver_member_ok").set({
+      vehicleId: "veh_fa_1",
+      fleetId: "north_fleet",
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      category: "MINOR_DENT",
+      areaLocation: "Left fender",
+      description: "Small dent",
+      safetyVerified: true,
+      resolved: false,
+      createdByUid: MEMBER_UID,
+      createdByUsername: MEMBER_USERNAME,
+      recordedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Fleet Admin of north_fleet CANNOT delete metro_fleet's vehicle, but CAN delete north_fleet's vehicle
+  await assertFails(fleetAdminDb.collection("vehicles").doc("veh_metro_1").delete());
+  await assertSucceeds(fleetAdminDb.collection("vehicles").doc("veh_fa_1").delete());
+
+  // Enterprise Admin CAN delete metro_fleet's vehicle
+  await assertSucceeds(adminDb.collection("vehicles").doc("veh_metro_1").delete());
+});
+
 
 
 

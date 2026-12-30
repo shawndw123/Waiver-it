@@ -1029,10 +1029,15 @@ class FleetRepository(
         category: WaiverCategory,
         areaLocation: String,
         description: String,
-        safetyVerified: Boolean
+        safetyVerified: Boolean,
+        createdByUsername: String
     ): Result<String> {
         if (!safetyVerified) {
             return Result.failure(IllegalArgumentException("Waiver item must be confirmed non-safety"))
+        }
+        val cleanUsername = UserProfileRepository.normalizeUsername(createdByUsername)
+        if (!UserProfileRepository.isValidUsername(cleanUsername)) {
+            return Result.failure(IllegalStateException("Account username must be set before logging waiver items"))
         }
         var docPath = COL_WAIVER_ITEMS
         return try {
@@ -1055,6 +1060,7 @@ class FleetRepository(
                 "safetyVerified" to true,
                 "resolved" to false,
                 "createdByUid" to uid,
+                "createdByUsername" to cleanUsername,
                 "recordedAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -1154,8 +1160,13 @@ class FleetRepository(
      */
     suspend fun seedExampleFleets(
         seederEmail: String,
+        seederUsername: String,
         onlyIfWorkspaceEmpty: Boolean
     ): Result<SeedExampleResult> {
+        val cleanSeederUsername = UserProfileRepository.normalizeUsername(seederUsername)
+        if (!UserProfileRepository.isValidUsername(cleanSeederUsername)) {
+            return Result.failure(IllegalStateException("Account username must be configured before loading example fleets"))
+        }
         var currentPath = COL_FLEETS
         return try {
             val uid = requireUserId()
@@ -1322,6 +1333,7 @@ class FleetRepository(
                                     "safetyVerified" to true,
                                     "resolved" to false,
                                     "createdByUid" to uid,
+                                    "createdByUsername" to cleanSeederUsername,
                                     "recordedAt" to FieldValue.serverTimestamp(),
                                     "updatedAt" to FieldValue.serverTimestamp()
                                 )

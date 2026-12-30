@@ -85,6 +85,7 @@ import com.example.auth.signOutWithCredentialClear
 import com.example.data.AdminRepository
 import com.example.data.FleetEntity
 import com.example.data.FleetRepository
+import com.example.data.UserProfileRepository
 import com.example.data.VehicleEntity
 import com.example.data.WaiverItemEntity
 import com.example.qr.VehicleDeepLink
@@ -92,6 +93,7 @@ import com.example.ui.AppSection
 import com.example.ui.EnterpriseBootstrapState
 import com.example.ui.FleetFeedbackEvent
 import com.example.ui.FleetViewModel
+import com.example.ui.UserProfileState
 import com.example.ui.components.AccountMenuDialog
 import com.example.ui.components.AdminBootstrapScreen
 import com.example.ui.components.AdminUnlockDialog
@@ -100,6 +102,7 @@ import com.example.ui.components.FleetMembersSheet
 import com.example.ui.components.FleetPasscodeDialog
 import com.example.ui.components.QrScanMode
 import com.example.ui.components.QrScannerOverlay
+import com.example.ui.components.UsernameSetupScreen
 import com.example.ui.components.VehicleFormSheet
 import com.example.ui.components.VehicleQrSheet
 import com.example.ui.components.WaiverFormSheet
@@ -202,6 +205,7 @@ private fun FleetTrackerWorkspace(
                 FleetViewModel(
                     fleetRepository = FleetRepository(db),
                     adminRepository = AdminRepository(db),
+                    userProfileRepository = UserProfileRepository(db),
                     currentUserId = currentUser.uid,
                     currentUserEmail = currentUser.email.orEmpty(),
                     currentUserDisplayName = currentUser.displayName.orEmpty()
@@ -218,6 +222,103 @@ private fun FleetTrackerWorkspace(
     }
 
     val uiState by fleetViewModel.uiState.collectAsStateWithLifecycle()
+
+    when (val profileState = uiState.userProfileState) {
+        UserProfileState.Loading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text(
+                        text = stringResource(R.string.loading_profile_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            return
+        }
+
+        UserProfileState.NeedsUsername -> {
+            UsernameSetupScreen(
+                userEmail = uiState.currentUserEmail,
+                onSaveUsername = fleetViewModel::saveUsername,
+                onSignOutClick = handleSignOut
+            )
+            return
+        }
+
+        is UserProfileState.Error -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.widthIn(max = 460.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.profile_error_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = profileState.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = handleSignOut,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("profile_error_sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_switch_google_account))
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        is UserProfileState.Ready -> Unit
+    }
 
     when (val bootstrap = uiState.bootstrapState) {
         EnterpriseBootstrapState.Loading -> {
@@ -366,6 +467,8 @@ fun FleetTrackerApp(
     LaunchedEffect(fleetViewModel) {
         fleetViewModel.feedbackEvents.collect { event ->
             val message = when (event) {
+                is FleetFeedbackEvent.UsernameSaved ->
+                    context.getString(R.string.msg_username_saved, event.username)
                 FleetFeedbackEvent.AdminUnlocked ->
                     context.getString(R.string.msg_admin_unlocked)
                 FleetFeedbackEvent.AdminLocked ->
@@ -465,6 +568,7 @@ fun FleetTrackerApp(
             !isShowingCompactDetail &&
             uiState.activeSection == AppSection.FLEETS &&
             activeFleet != null &&
+            activeFleet.canManageVehicles &&
             uiState.allVehiclesCount > 0
 
         Scaffold(
@@ -717,6 +821,7 @@ fun FleetTrackerApp(
                                             FleetDirectoryPane(
                                                 fleetName = activeFleet.fleet.name,
                                                 canManageMembers = activeFleet.canManageMembers,
+                                                canManageVehicles = activeFleet.canManageVehicles,
                                                 canLeaveFleet = activeFleet.canLeaveFleet,
                                                 uiState = uiState,
                                                 isTwoPane = true,
@@ -755,6 +860,7 @@ fun FleetTrackerApp(
                                 vehicleWithWaivers = uiState.selectedVehicle,
                                 fleet = uiState.selectedVehicleFleet,
                                 canEdit = uiState.canEditSelectedVehicle,
+                                canDeleteVehicle = uiState.canManageSelectedVehicleFleet,
                                 waiverFilter = uiState.waiverFilter,
                                 showBackNavigation = false,
                                 onNavigateBack = fleetViewModel::clearSelection,
@@ -822,6 +928,7 @@ fun FleetTrackerApp(
                                     vehicleWithWaivers = uiState.selectedVehicle,
                                     fleet = uiState.selectedVehicleFleet,
                                     canEdit = uiState.canEditSelectedVehicle,
+                                    canDeleteVehicle = uiState.canManageSelectedVehicleFleet,
                                     waiverFilter = uiState.waiverFilter,
                                     showBackNavigation = true,
                                     onNavigateBack = fleetViewModel::clearSelection,
@@ -898,6 +1005,7 @@ fun FleetTrackerApp(
                                 FleetDirectoryPane(
                                     fleetName = activeFleet.fleet.name,
                                     canManageMembers = activeFleet.canManageMembers,
+                                    canManageVehicles = activeFleet.canManageVehicles,
                                     canLeaveFleet = activeFleet.canLeaveFleet,
                                     uiState = uiState,
                                     isTwoPane = false,
@@ -970,11 +1078,13 @@ fun FleetTrackerApp(
     if (showAccountDialog) {
         AccountMenuDialog(
             userEmail = uiState.currentUserEmail,
+            username = uiState.currentUsername,
             displayName = uiState.currentUserDisplayName,
             isAdmin = uiState.isAdmin,
             isAdminUnlocked = uiState.isAdminUnlocked,
             isAnyFleetAdmin = uiState.isAnyFleetAdmin,
             onDismiss = { showAccountDialog = false },
+            onUpdateUsername = fleetViewModel::saveUsername,
             onUnlockAdminClick = { showAdminUnlockDialog = true },
             onLockAdminClick = fleetViewModel::lockAdminMode,
             onSignOutClick = onSignOutClick
@@ -1152,25 +1262,30 @@ fun FleetTrackerApp(
     }
 
     unmatchedQrCode?.let { missingCode ->
-        val currentOpenFleetId = uiState.activeFleet?.fleet?.id
+        val openFleet = uiState.activeFleet
+        val canRegisterHere = openFleet != null && openFleet.canManageVehicles
+        val canRegisterAnyFleet = uiState.isAdminUnlocked || uiState.isAnyFleetAdmin
         AlertDialog(
             onDismissRequest = { unmatchedQrCode = null },
             title = { Text(stringResource(R.string.dialog_qr_not_found_title)) },
             text = {
                 Text(
-                    if (currentOpenFleetId != null) {
-                        stringResource(R.string.dialog_qr_not_found_body, missingCode)
-                    } else {
-                        stringResource(R.string.dialog_qr_not_found_no_fleet_body, missingCode)
+                    when {
+                        canRegisterHere ->
+                            stringResource(R.string.dialog_qr_not_found_body, missingCode)
+                        canRegisterAnyFleet ->
+                            stringResource(R.string.dialog_qr_not_found_no_fleet_body, missingCode)
+                        else ->
+                            stringResource(R.string.dialog_qr_not_found_member_body, missingCode)
                     }
                 )
             },
             confirmButton = {
-                if (currentOpenFleetId != null) {
+                if (canRegisterHere && openFleet != null) {
                     TextButton(
                         onClick = {
                             unmatchedQrCode = null
-                            openNewVehicleForm(currentOpenFleetId, missingCode)
+                            openNewVehicleForm(openFleet.fleet.id, missingCode)
                         },
                         modifier = Modifier.testTag("register_with_unmatched_qr_button")
                     ) {

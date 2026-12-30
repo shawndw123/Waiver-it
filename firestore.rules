@@ -47,6 +47,13 @@ service cloud.firestore {
              email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
+    function isValidUsername(name) {
+      return name is string &&
+             name.size() >= 3 &&
+             name.size() <= 30 &&
+             name.matches('^[a-zA-Z0-9][a-zA-Z0-9._ \\-]{1,28}[a-zA-Z0-9]$');
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -87,16 +94,41 @@ service cloud.firestore {
 
     // Fleet Admin check for a specific fleet (middle-tier role, assigned only by Enterprise Admins)
     function isFleetAdminOf(fleetId) {
+      let fleet = get(/databases/$(database)/documents/fleets/$(fleetId));
       return hasVerifiedEmail() &&
-             exists(/databases/$(database)/documents/fleets/$(fleetId)) &&
-             userEmail() in fleetAdminsOf(get(/databases/$(database)/documents/fleets/$(fleetId)).data);
+             fleet != null &&
+             userEmail() in fleetAdminsOf(fleet.data);
+    }
+
+    // Single-get check for adding a vehicle to a fleet (Enterprise Admin or Fleet Admin of that fleet)
+    function canCreateVehicleInFleet(fleetId, assignedEmails) {
+      let fleet = get(/databases/$(database)/documents/fleets/$(fleetId));
+      return fleet != null &&
+             assignedEmails == fleet.data.assignedEmails &&
+             (isAdmin() || userEmail() in fleetAdminsOf(fleet.data));
+    }
+
+    // Single-get check verifying caller's saved username in /userProfiles/{uid}
+    function matchesCallerUsername(username) {
+      let profile = get(/databases/$(database)/documents/userProfiles/$(request.auth.uid));
+      return profile != null && username == profile.data.username;
+    }
+
+    // Single-get check verifying parent vehicle alignment & caller access on waiver creation
+    function canCreateWaiverOnVehicle(vehicleId, fleetId, assignedEmails) {
+      let veh = get(/databases/$(database)/documents/vehicles/$(vehicleId));
+      return veh != null &&
+             veh.data.fleetId == fleetId &&
+             assignedEmails == veh.data.assignedEmails &&
+             (isAdmin() || userEmail() in veh.data.assignedEmails);
     }
 
     // Whether the caller is a Fleet Admin of at least one fleet
     function isCallerAnyFleetAdmin() {
+      let membership = get(/databases/$(database)/documents/userMemberships/$(userEmail()));
       return hasVerifiedEmail() &&
-             exists(/databases/$(database)/documents/userMemberships/$(userEmail())) &&
-             get(/databases/$(database)/documents/userMemberships/$(userEmail())).data.adminFleetIds.size() > 0;
+             membership != null &&
+             membership.data.adminFleetIds.size() > 0;
     }
 
     // Verifies that Fleet Admin member additions/removals on /fleets/{fleetId} atomically sync /userMemberships/{email}
@@ -239,7 +271,7 @@ service cloud.firestore {
 
     function isValidWaiverItem(data) {
       return data.keys().hasAll(['vehicleId', 'fleetId', 'assignedEmails', 'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'createdByUid', 'recordedAt', 'updatedAt']) &&
-             data.keys().hasOnly(['vehicleId', 'fleetId', 'assignedEmails', 'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'createdByUid', 'recordedAt', 'resolvedAt', 'updatedAt']) &&
+             data.keys().hasOnly(['vehicleId', 'fleetId', 'assignedEmails', 'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'createdByUid', 'createdByUsername', 'recordedAt', 'resolvedAt', 'updatedAt']) &&
              isValidId(data.vehicleId) &&
              isValidId(data.fleetId) &&
              isAssignedEmailList(data.assignedEmails) &&
@@ -249,9 +281,22 @@ service cloud.firestore {
              data.safetyVerified == true &&
              data.resolved is bool &&
              data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             (!('createdByUsername' in data) || isValidUsername(data.createdByUsername)) &&
              isValidTimestamp(data.recordedAt) &&
              isValidTimestamp(data.updatedAt) &&
              (!('resolvedAt' in data) || data.resolvedAt == null || isValidTimestamp(data.resolvedAt));
+    }
+
+    function isValidUserProfile(data, docUid) {
+      return data.keys().hasAll(['uid', 'email', 'username', 'usernameLower', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'email', 'username', 'usernameLower', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid == docUid &&
+             isValidEmail(data.email) &&
+             isValidUsername(data.username) &&
+             data.usernameLower is string &&
+             data.usernameLower == data.username.lower() &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
     }
 
     // Role-based fleet membership cap validation:
@@ -391,6 +436,32 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidEmail(memberEmail);
     }
 
+    // 3c. User Account Profiles (strictly owner-scoped mandatory username)
+    match /userProfiles/{userId} {
+      allow get: if hasVerifiedEmail() &&
+                    isValidId(userId) &&
+                    userId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if hasVerifiedEmail() &&
+                       isValidId(userId) &&
+                       userId == request.auth.uid &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().email == userEmail();
+
+      allow update: if hasVerifiedEmail() &&
+                       isValidId(userId) &&
+                       userId == request.auth.uid &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
     // 4. Enterprise Fleets (strict fleet isolation + 4-tier update rules including Self-Leave)
     match /fleets/{fleetId} {
       allow get: if hasVerifiedEmail() &&
@@ -464,16 +535,12 @@ service cloud.firestore {
       allow list: if hasVerifiedEmail() &&
                      (isAdmin() || userEmail() in existing().assignedEmails);
 
+      // Only Enterprise Admins or Fleet Admins of this fleet can add vehicles
       allow create: if hasVerifiedEmail() &&
                        isValidId(vehicleId) &&
                        isValidVehicle(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
-                       exists(/databases/$(database)/documents/fleets/$(incoming().fleetId)) &&
-                       incoming().assignedEmails == get(/databases/$(database)/documents/fleets/$(incoming().fleetId)).data.assignedEmails &&
-                       (
-                         isAdmin() ||
-                         userEmail() in get(/databases/$(database)/documents/fleets/$(incoming().fleetId)).data.assignedEmails
-                       );
+                       canCreateVehicleInFleet(incoming().fleetId, incoming().assignedEmails);
 
       allow update: if hasVerifiedEmail() &&
                        isValidId(vehicleId) &&
@@ -511,12 +578,13 @@ service cloud.firestore {
                          )
                        );
 
+      // Only Enterprise Admins or Fleet Admins of this vehicle's fleet can delete vehicles
       allow delete: if hasVerifiedEmail() &&
                        isValidId(vehicleId) &&
-                       (isAdmin() || userEmail() in existing().assignedEmails);
+                       (isAdmin() || isFleetAdminOf(existing().fleetId));
     }
 
-    // 6. Waiver Items (denormalized assignedEmails from parent fleet)
+    // 6. Waiver Items (denormalized assignedEmails from parent fleet + verified creator username)
     match /waiverItems/{waiverId} {
       allow get: if hasVerifiedEmail() &&
                     isValidId(waiverId) &&
@@ -529,13 +597,9 @@ service cloud.firestore {
                        isValidId(waiverId) &&
                        isValidWaiverItem(incoming()) &&
                        incoming().createdByUid == request.auth.uid &&
-                       exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)) &&
-                       get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.fleetId == incoming().fleetId &&
-                       incoming().assignedEmails == get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.assignedEmails &&
-                       (
-                         isAdmin() ||
-                         userEmail() in get(/databases/$(database)/documents/vehicles/$(incoming().vehicleId)).data.assignedEmails
-                       );
+                       'createdByUsername' in incoming() &&
+                       matchesCallerUsername(incoming().createdByUsername) &&
+                       canCreateWaiverOnVehicle(incoming().vehicleId, incoming().fleetId, incoming().assignedEmails);
 
       allow update: if hasVerifiedEmail() &&
                        isValidId(waiverId) &&
@@ -543,6 +607,8 @@ service cloud.firestore {
                        incoming().vehicleId == existing().vehicleId &&
                        incoming().fleetId == existing().fleetId &&
                        incoming().createdByUid == existing().createdByUid &&
+                       ((!('createdByUsername' in existing()) && !('createdByUsername' in incoming())) ||
+                        ('createdByUsername' in existing() && 'createdByUsername' in incoming() && incoming().createdByUsername == existing().createdByUsername)) &&
                        incoming().recordedAt == existing().recordedAt && (
                          (
                            isAdmin() &&

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Shield
@@ -89,6 +90,7 @@ fun VehicleDetailPane(
     vehicleWithWaivers: VehicleWithWaivers?,
     fleet: FleetEntity?,
     canEdit: Boolean,
+    canDeleteVehicle: Boolean,
     waiverFilter: WaiverFilter,
     showBackNavigation: Boolean,
     onNavigateBack: () -> Unit,
@@ -175,14 +177,16 @@ fun VehicleDetailPane(
                             contentDescription = stringResource(R.string.cd_edit_vehicle)
                         )
                     }
-                    IconButton(
-                        onClick = { showDeleteVehicleDialog = true },
-                        modifier = Modifier.testTag("delete_vehicle_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_delete_vehicle)
-                        )
+                    if (canDeleteVehicle) {
+                        IconButton(
+                            onClick = { showDeleteVehicleDialog = true },
+                            modifier = Modifier.testTag("delete_vehicle_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.cd_delete_vehicle)
+                            )
+                        }
                     }
                 } else if (fleet != null) {
                     IconButton(
@@ -854,6 +858,26 @@ private fun WaiverItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (waiver.createdByUsername.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("waiver_creator_${waiver.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.label_logged_by, waiver.createdByUsername),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             if (canEdit) {

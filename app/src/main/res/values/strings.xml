@@ -19,6 +19,7 @@
     <!-- Empty States -->
     <string name="empty_fleet_title">Your Fleet Tracker is Ready</string>
     <string name="empty_fleet_body">Register vehicles by plate, serial number, make, model, and year—assign QR codes and log non-safety waiver items in one place.</string>
+    <string name="empty_fleet_member_body">No vehicles have been registered in this fleet yet. A Fleet Admin or Enterprise Admin can add vehicles to this fleet.</string>
     <string name="empty_fleet_illustration_desc">Organized commercial vehicle fleet service bay illustration</string>
     <string name="empty_search_title">No Matching Vehicle</string>
     <string name="empty_search_body">No vehicle in your fleet matches \"%1$s\".</string>
@@ -87,6 +88,8 @@
     <string name="label_area_prefix">Area: %1$s</string>
     <string name="label_recorded_on">Logged %1$s</string>
     <string name="label_resolved_on">Resolved %1$s</string>
+    <string name="label_logged_by">Logged by %1$s</string>
+    <string name="label_logged_by_short">By %1$s</string>
     <string name="action_mark_resolved">Mark Resolved</string>
     <string name="action_reopen_waiver">Reopen</string>
     <string name="cd_edit_waiver">Edit waiver item</string>
@@ -176,7 +179,7 @@
     <string name="enterprise_overview_subtitle_admin">All fleets, vehicles &amp; every waiver item</string>
     <string name="enterprise_overview_subtitle_assigned">Vehicles &amp; waivers across your assigned fleets</string>
     <string name="search_fleets_placeholder">Search fleets by name…</string>
-    <string name="search_enterprise_placeholder">Search fleet, plate, VIN, make, model, waiver…</string>
+    <string name="search_enterprise_placeholder">Search fleet, plate, VIN, waiver, username…</string>
     <string name="stat_total_fleets">Fleets</string>
     <string name="filter_all_fleets">All Fleets</string>
 
@@ -263,6 +266,7 @@
     <string name="msg_edit_requires_passcode">Enter \"%1$s\"\'s passcode to make edits</string>
     <string name="msg_deep_link_vehicle_not_found">Vehicle \"%1$s\" was not found in your assigned fleets</string>
     <string name="dialog_qr_not_found_no_fleet_body">No vehicle in your accessible fleets matches QR code \"%1$s\". Open a fleet to register a new vehicle with this QR code.</string>
+    <string name="dialog_qr_not_found_member_body">No vehicle in your accessible fleets matches QR code \"%1$s\". Ask a Fleet Admin or Enterprise Admin to register this vehicle.</string>
     <string name="action_close">Close</string>
 
     <!-- Leave Fleet Controls -->
@@ -407,4 +411,22 @@
     <string name="helper_example_fleet_passcodes">Starter fleet passcodes: North Region (north123) · Metro Express (metro123) · Pacific Heavy (pacific123)</string>
     <string name="msg_example_fleets_loaded">Loaded %1$d fleet(s), %2$d vehicle(s), and %3$d waiver item(s)</string>
     <string name="msg_example_fleets_already_loaded">All 3 example fleets are already loaded</string>
+
+    <!-- Mandatory Account Username Setup & Profile -->
+    <string name="loading_profile_label">Loading your account profile…</string>
+    <string name="profile_error_title">Unable to Load Account Profile</string>
+    <string name="username_setup_title">Choose Your Username</string>
+    <string name="username_setup_subtitle">Enter a username for your account. It will be attached automatically to every waiver item you log so your team can track who recorded it.</string>
+    <string name="username_setup_account_label">Signed-In Google Account</string>
+    <string name="label_username">Username</string>
+    <string name="label_account_username">Account Username</string>
+    <string name="placeholder_username">e.g. Alex Rivera or alex.driver</string>
+    <string name="helper_username">3–30 characters using letters, numbers, spaces, dots, underscores, or hyphens.</string>
+    <string name="error_username_invalid">Enter 3–30 characters starting and ending with a letter or number (letters, numbers, spaces, ., _, -).</string>
+    <string name="action_continue_username">Save Username &amp; Continue</string>
+    <string name="action_edit_username">Change Username</string>
+    <string name="action_save_username">Save Username</string>
+    <string name="dialog_edit_username_title">Change Account Username</string>
+    <string name="dialog_edit_username_body">New waiver items you log will use this updated username. Existing waiver records keep the username that logged them.</string>
+    <string name="msg_username_saved">Username saved as %1$s</string>
 </resources>

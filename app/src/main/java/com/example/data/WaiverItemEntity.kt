@@ -34,6 +34,7 @@ data class WaiverItemEntity(
     val safetyVerified: Boolean = true,
     val resolved: Boolean = false,
     val createdByUid: String = "",
+    val createdByUsername: String = "",
     @ServerTimestamp val recordedAt: Timestamp? = null,
     val resolvedAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

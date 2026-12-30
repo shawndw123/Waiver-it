@@ -11,6 +11,8 @@ import com.example.data.EnterpriseStatus
 import com.example.data.FleetEntity
 import com.example.data.FleetRepository
 import com.example.data.FleetSaveResult
+import com.example.data.UserProfileEntity
+import com.example.data.UserProfileRepository
 import com.example.data.VehicleEntity
 import com.example.data.VehicleSaveResult
 import com.example.data.VehicleWithWaivers
@@ -60,11 +62,19 @@ sealed interface EnterpriseBootstrapState {
     data class Error(val message: String) : EnterpriseBootstrapState
 }
 
+sealed interface UserProfileState {
+    data object Loading : UserProfileState
+    data object NeedsUsername : UserProfileState
+    data class Ready(val profile: UserProfileEntity) : UserProfileState
+    data class Error(val message: String) : UserProfileState
+}
+
 data class FleetGroupUi(
     val fleet: FleetEntity,
     val vehicles: List<VehicleWithWaivers>,
     val isFleetAdmin: Boolean,
     val canManageMembers: Boolean,
+    val canManageVehicles: Boolean,
     val hasDirectAccess: Boolean,
     val canLeaveFleet: Boolean
 ) {
@@ -74,6 +84,7 @@ data class FleetGroupUi(
 }
 
 sealed interface FleetFeedbackEvent {
+    data class UsernameSaved(val username: String) : FleetFeedbackEvent
     data object AdminUnlocked : FleetFeedbackEvent
     data object AdminLocked : FleetFeedbackEvent
     data object AdminBootstrapComplete : FleetFeedbackEvent
@@ -113,6 +124,8 @@ data class FleetUiState(
     val isLoading: Boolean = true,
     val isSeedingExamples: Boolean = false,
     val syncError: String? = null,
+    val userProfileState: UserProfileState = UserProfileState.Loading,
+    val currentUsername: String = "",
     val bootstrapState: EnterpriseBootstrapState = EnterpriseBootstrapState.Loading,
     val currentUserEmail: String = "",
     val currentUserDisplayName: String = "",
@@ -146,6 +159,7 @@ data class FleetUiState(
     val selectedVehicle: VehicleWithWaivers? = null,
     val selectedVehicleFleet: FleetEntity? = null,
     val canEditSelectedVehicle: Boolean = false,
+    val canManageSelectedVehicleFleet: Boolean = false,
     val waiverFilter: WaiverFilter = WaiverFilter.ACTIVE
 ) {
     val isSearchActive: Boolean
@@ -179,6 +193,7 @@ private data class EnterpriseFilterState(
 )
 
 private data class AdminSessionState(
+    val userProfileState: UserProfileState,
     val bootstrapState: EnterpriseBootstrapState,
     val isAdmin: Boolean,
     val isAdminUnlocked: Boolean,
@@ -198,6 +213,7 @@ private data class CloudDataBundle(
 class FleetViewModel(
     private val fleetRepository: FleetRepository,
     private val adminRepository: AdminRepository,
+    private val userProfileRepository: UserProfileRepository,
     private val currentUserId: String,
     currentUserEmail: String,
     private val currentUserDisplayName: String
@@ -225,6 +241,30 @@ class FleetViewModel(
 
     private val _feedbackEvents = MutableSharedFlow<FleetFeedbackEvent>(extraBufferCapacity = 8)
     val feedbackEvents: SharedFlow<FleetFeedbackEvent> = _feedbackEvents.asSharedFlow()
+
+    private val userProfileStateFlow: StateFlow<UserProfileState> =
+        if (currentUserId.isBlank()) {
+            MutableStateFlow(UserProfileState.NeedsUsername)
+        } else {
+            userProfileRepository.observeUserProfile(currentUserId)
+                .map<UserProfileEntity?, UserProfileState> { profile ->
+                    if (profile != null && UserProfileRepository.isValidUsername(profile.username)) {
+                        UserProfileState.Ready(profile)
+                    } else {
+                        UserProfileState.NeedsUsername
+                    }
+                }
+                .catch { error ->
+                    val root = unwrapFirestoreError(error)
+                    Log.w(TAG, "Error observing user profile", root)
+                    emit(UserProfileState.Error(root.localizedMessage ?: "Failed to load user profile"))
+                }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                    initialValue = UserProfileState.Loading
+                )
+        }
 
     private val bootstrapStateFlow: StateFlow<EnterpriseBootstrapState> =
         adminRepository.observeEnterpriseStatus()
@@ -317,18 +357,26 @@ class FleetViewModel(
         }
     }
 
+    private val onboardingSessionFlow = combine(
+        userProfileStateFlow,
+        bootstrapStateFlow
+    ) { profileState, bootstrap ->
+        profileState to bootstrap
+    }
+
     private val adminSessionFlow = combine(
-        bootstrapStateFlow,
+        onboardingSessionFlow,
         isAdminFlow,
         isAdminUnlockedFlow,
         adminsFlow,
         isSeedingExamplesFlow
-    ) { bootstrap, isAdmin, unlocked, admins, isSeeding ->
+    ) { (profileState, bootstrap), isAdmin, unlocked, admins, isSeeding ->
         val effectiveUnlocked = isAdmin && unlocked
         if (!isAdmin && unlocked) {
             isAdminUnlockedFlow.value = false
         }
         AdminSessionState(
+            userProfileState = profileState,
             bootstrapState = bootstrap,
             isAdmin = isAdmin,
             isAdminUnlocked = effectiveUnlocked,
@@ -420,11 +468,13 @@ class FleetViewModel(
             val fleetVehicles = vehiclesByFleet[fleet.id].orEmpty()
             val isAssignedToUser = fleet.assignedEmails.any { it.equals(userEmailLower, ignoreCase = true) }
             val isFleetAdmin = fleet.hasFleetAdmin(userEmailLower)
+            val isFleetAdminOrHigher = adminSession.isAdminUnlocked || isFleetAdmin
             FleetGroupUi(
                 fleet = fleet,
                 vehicles = fleetVehicles,
                 isFleetAdmin = isFleetAdmin,
-                canManageMembers = adminSession.isAdminUnlocked || isFleetAdmin,
+                canManageMembers = isFleetAdminOrHigher,
+                canManageVehicles = isFleetAdminOrHigher,
                 hasDirectAccess = adminSession.isAdminUnlocked || isAssignedToUser || !fleet.hasPasscode,
                 canLeaveFleet = isAssignedToUser
             )
@@ -505,7 +555,8 @@ class FleetViewModel(
                         v.qrCode.contains(entQuery, ignoreCase = true) ||
                         item.waiverItems.any { w ->
                             w.description.contains(entQuery, ignoreCase = true) ||
-                                w.areaLocation.contains(entQuery, ignoreCase = true)
+                                w.areaLocation.contains(entQuery, ignoreCase = true) ||
+                                w.createdByUsername.contains(entQuery, ignoreCase = true)
                         }
                 }.sortedBy { it.vehicle.registrationNumber }
 
@@ -533,10 +584,22 @@ class FleetViewModel(
                     nav.verifiedVehicleEditId == selectedVehicle.vehicle.id
                 )
 
+        val canManageSelectedFleet = selectedVehicle != null &&
+            selectedVehicleFleet != null &&
+            (adminSession.isAdminUnlocked || selectedVehicleFleet.hasFleetAdmin(userEmailLower))
+        val resolvedUsername = (adminSession.userProfileState as? UserProfileState.Ready)
+            ?.profile
+            ?.username
+            .orEmpty()
+
         FleetUiState(
-            isLoading = !cloud.loaded || adminSession.bootstrapState == EnterpriseBootstrapState.Loading,
+            isLoading = !cloud.loaded ||
+                adminSession.userProfileState == UserProfileState.Loading ||
+                adminSession.bootstrapState == EnterpriseBootstrapState.Loading,
             isSeedingExamples = adminSession.isSeedingExamples,
             syncError = cloud.error,
+            userProfileState = adminSession.userProfileState,
+            currentUsername = resolvedUsername,
             bootstrapState = adminSession.bootstrapState,
             currentUserEmail = userEmailLower,
             currentUserDisplayName = currentUserDisplayName,
@@ -570,6 +633,7 @@ class FleetViewModel(
             selectedVehicle = selectedVehicle,
             selectedVehicleFleet = selectedVehicleFleet,
             canEditSelectedVehicle = canEditSelected,
+            canManageSelectedVehicleFleet = canManageSelectedFleet,
             waiverFilter = activeFilters.waiverFilter
         )
     }.stateIn(
@@ -596,6 +660,21 @@ class FleetViewModel(
                     )
                 }
             }
+        }
+    }
+
+    // --- User Profile (Mandatory Username) ---
+
+    fun saveUsername(
+        rawUsername: String,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = userProfileRepository.saveUsername(rawUsername)
+            result.onSuccess { savedName ->
+                _feedbackEvents.tryEmit(FleetFeedbackEvent.UsernameSaved(savedName))
+            }
+            onResult(result)
         }
     }
 
@@ -642,13 +721,15 @@ class FleetViewModel(
     }
 
     private fun autoSeedExampleFleetsIfEmpty() {
-        if (hasAutoSeededThisSession || isSeedingExamplesFlow.value) return
+        val currentUsername = uiState.value.currentUsername
+        if (hasAutoSeededThisSession || isSeedingExamplesFlow.value || currentUsername.isBlank()) return
         hasAutoSeededThisSession = true
         viewModelScope.launch {
             isSeedingExamplesFlow.value = true
             try {
                 val seedResult = fleetRepository.seedExampleFleets(
                     seederEmail = userEmailLower,
+                    seederUsername = currentUsername,
                     onlyIfWorkspaceEmpty = true
                 )
                 seedResult.onSuccess { counts ->
@@ -677,10 +758,18 @@ class FleetViewModel(
                 )
                 return@launch
             }
+            val currentUsername = uiState.value.currentUsername
+            if (currentUsername.isBlank()) {
+                _feedbackEvents.tryEmit(
+                    FleetFeedbackEvent.ErrorMessage("Set your account username first")
+                )
+                return@launch
+            }
             isSeedingExamplesFlow.value = true
             try {
                 val seedResult = fleetRepository.seedExampleFleets(
                     seederEmail = userEmailLower,
+                    seederUsername = currentUsername,
                     onlyIfWorkspaceEmpty = false
                 )
                 seedResult.fold(
@@ -1220,6 +1309,12 @@ class FleetViewModel(
                 onResult(VehicleSaveResult.FleetLocked)
                 return@launch
             }
+            if (existingVehicle == null && !canManageFleetVehicles(fleet)) {
+                val message = "Only a Fleet Admin or Enterprise Admin can add vehicles"
+                _feedbackEvents.tryEmit(FleetFeedbackEvent.ErrorMessage(message))
+                onResult(VehicleSaveResult.Error(message))
+                return@launch
+            }
             val visibleVehicles = uiState.value.fleets.flatMap { it.vehicles }.map { it.vehicle }
             val result = if (existingVehicle == null) {
                 fleetRepository.addVehicle(
@@ -1269,6 +1364,14 @@ class FleetViewModel(
                 )
                 return@launch
             }
+            if (!canManageFleetVehicles(fleet)) {
+                _feedbackEvents.tryEmit(
+                    FleetFeedbackEvent.ErrorMessage(
+                        "Only a Fleet Admin or Enterprise Admin can remove vehicles"
+                    )
+                )
+                return@launch
+            }
             val waiverIds = uiState.value.fleets
                 .flatMap { it.vehicles }
                 .firstOrNull { it.vehicle.id == vehicle.id }
@@ -1312,12 +1415,23 @@ class FleetViewModel(
                 return@launch
             }
             val result = if (existingItem == null) {
+                val creatorUsername = uiState.value.currentUsername
+                if (creatorUsername.isBlank()) {
+                    _feedbackEvents.tryEmit(
+                        FleetFeedbackEvent.ErrorMessage(
+                            "Set your account username before adding a waiver item"
+                        )
+                    )
+                    onComplete()
+                    return@launch
+                }
                 fleetRepository.addWaiverItem(
                     vehicle = vehicle,
                     category = category,
                     areaLocation = areaLocation,
                     description = description,
-                    safetyVerified = safetyVerified
+                    safetyVerified = safetyVerified,
+                    createdByUsername = creatorUsername
                 )
             } else {
                 fleetRepository.updateWaiverItem(
@@ -1396,6 +1510,9 @@ class FleetViewModel(
 
     private fun findVisibleFleet(fleetId: String): FleetEntity? =
         uiState.value.fleets.firstOrNull { it.fleet.id == fleetId }?.fleet
+
+    private fun canManageFleetVehicles(fleet: FleetEntity): Boolean =
+        uiState.value.isAdminUnlocked || fleet.hasFleetAdmin(userEmailLower)
 
     private fun isFleetWritable(fleet: FleetEntity, forVehicleId: String? = null): Boolean {
         val isAssigned = fleet.assignedEmails.any { it.equals(userEmailLower, ignoreCase = true) }

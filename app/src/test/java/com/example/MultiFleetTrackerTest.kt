@@ -6,6 +6,7 @@ import com.example.data.FleetRepository
 import com.example.data.MembershipValidationResult
 import com.example.data.PasscodeHasher
 import com.example.data.UserMembershipSnapshot
+import com.example.data.UserProfileRepository
 import com.example.data.VehicleEntity
 import com.example.data.VehicleWithWaivers
 import com.example.data.WaiverCategory
@@ -358,6 +359,28 @@ class MultiFleetTrackerTest {
         assertTrue(leavePlan.nextMemberFleetIds.isEmpty())
         assertTrue(leavePlan.nextAdminFleetIds.isEmpty())
     }
+
+    @Test
+    fun usernameNormalizationAndValidation_matchesFirestoreRules() {
+        assertEquals("Alex Rivera", UserProfileRepository.normalizeUsername("  Alex   Rivera  "))
+        assertTrue(UserProfileRepository.isValidUsername("Alex Rivera"))
+        assertTrue(UserProfileRepository.isValidUsername("driver_01.west-2"))
+        assertTrue(UserProfileRepository.isValidUsername("abc"))
+        assertTrue(UserProfileRepository.isValidUsername("a".repeat(30)))
+
+        // Too short or too long
+        assertFalse(UserProfileRepository.isValidUsername("ab"))
+        assertFalse(UserProfileRepository.isValidUsername("   "))
+        assertFalse(UserProfileRepository.isValidUsername("a".repeat(31)))
+
+        // Disallowed characters or leading/trailing symbols
+        assertFalse(UserProfileRepository.isValidUsername("bad!name"))
+        assertFalse(UserProfileRepository.isValidUsername("user@domain"))
+        assertFalse(UserProfileRepository.isValidUsername("-leading"))
+        assertFalse(UserProfileRepository.isValidUsername("trailing."))
+        assertFalse(UserProfileRepository.isValidUsername("_underscore_"))
+    }
 }
+
 
 

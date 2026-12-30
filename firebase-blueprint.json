@@ -272,6 +272,10 @@
           "type": "string",
           "description": "Firebase Auth UID of the user who logged this waiver item."
         },
+        "createdByUsername": {
+          "type": "string",
+          "description": "Account username of the user who logged this waiver item, verified against /userProfiles/{uid}."
+        },
         "recordedAt": {
           "type": "string",
           "format": "date-time",
@@ -331,6 +335,47 @@
         "adminFleetIds",
         "updatedAt"
       ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Per-account user profile storing the required username chosen during account setup so waiver items automatically record who logged them.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "description": "Lowercase verified Google account email."
+        },
+        "username": {
+          "type": "string",
+          "description": "User-chosen display username (3-30 characters, alphanumeric with optional spaces, dots, underscores, or hyphens)."
+        },
+        "usernameLower": {
+          "type": "string",
+          "description": "Lowercase normalized username."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "username",
+        "usernameLower",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -357,6 +402,12 @@
         "$ref": "#/entities/UserMembership"
       },
       "description": "Per-user fleet membership index enforcing 1-fleet member cap, 3-fleet Fleet Admin cap, and unlimited Enterprise Admin access."
+    },
+    "/userProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only account profile storing the mandatory username used to attribute newly logged waiver items."
     },
     "/fleets/{fleetId}": {
       "schema": {

@@ -90,6 +90,7 @@ import com.example.ui.theme.SerialMonoTextStyle
 fun FleetDirectoryPane(
     fleetName: String,
     canManageMembers: Boolean,
+    canManageVehicles: Boolean,
     canLeaveFleet: Boolean,
     uiState: FleetUiState,
     isTwoPane: Boolean,
@@ -204,7 +205,7 @@ fun FleetDirectoryPane(
                             tint = headerContentColor
                         )
                     }
-                    if (isTwoPane) {
+                    if (isTwoPane && canManageVehicles) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Surface(
                             onClick = onAddVehicleClick,
@@ -320,6 +321,7 @@ fun FleetDirectoryPane(
         // Main Content Body
         if (uiState.allVehiclesCount == 0 && !uiState.isLoading) {
             EmptyFleetState(
+                canManageVehicles = canManageVehicles,
                 onRegisterClick = onAddVehicleClick,
                 modifier = Modifier
                     .fillMaxSize()
@@ -624,6 +626,7 @@ private fun VehicleTrackerCard(
 
 @Composable
 private fun EmptyFleetState(
+    canManageVehicles: Boolean,
     onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -660,28 +663,33 @@ private fun EmptyFleetState(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = stringResource(R.string.empty_fleet_body),
+            text = stringResource(
+                if (canManageVehicles) R.string.empty_fleet_body
+                else R.string.empty_fleet_member_body
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 12.dp)
         )
 
-        Spacer(modifier = Modifier.height(22.dp))
+        if (canManageVehicles) {
+            Spacer(modifier = Modifier.height(22.dp))
 
-        Button(
-            onClick = onRegisterClick,
-            modifier = Modifier
-                .height(50.dp)
-                .testTag("empty_register_vehicle_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.DirectionsCar,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.action_register_vehicle))
+            Button(
+                onClick = onRegisterClick,
+                modifier = Modifier
+                    .height(50.dp)
+                    .testTag("empty_register_vehicle_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DirectionsCar,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.action_register_vehicle))
+            }
         }
     }
 }
