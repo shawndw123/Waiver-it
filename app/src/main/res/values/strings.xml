@@ -145,7 +145,7 @@
     <string name="action_reassign_qr_scan">Scan to Reassign</string>
     <string name="action_reset_auto_qr">Reset Auto QR</string>
     <string name="sheet_vehicle_qr_title">Vehicle QR Code</string>
-    <string name="sheet_vehicle_qr_subtitle">Print or attach this QR code to the vehicle to pull up its waiver tracker with a quick scan.</string>
+    <string name="sheet_vehicle_qr_subtitle">Print or attach this QR code to the vehicle. Scan with your phone\'s default camera app or Waiver It to open this vehicle directly.</string>
     <string name="cd_qr_code_image">Scannable QR code for vehicle %1$s</string>
     <string name="share_qr_chooser_title">Share Vehicle QR Code</string>
     <string name="share_qr_subject">Vehicle QR Code — %1$s</string>
@@ -183,6 +183,7 @@
     <!-- Fleet Cards & Status -->
     <string name="action_new_fleet">New Fleet</string>
     <string name="action_create_first_fleet">Create Fleet</string>
+    <string name="badge_fleet_direct_access">Direct Access</string>
     <string name="badge_fleet_passcode_required">Passcode Required</string>
     <string name="badge_fleet_no_passcode">Set Passcode</string>
     <string name="badge_fleet_admin">Fleet Admin</string>
@@ -257,19 +258,27 @@
     <string name="msg_fleet_created">Fleet \"%1$s\" created</string>
     <string name="msg_fleet_updated">Fleet \"%1$s\" updated</string>
     <string name="msg_fleet_deleted">Fleet \"%1$s\" deleted</string>
+    <string name="msg_fleet_left">You left \"%1$s\"</string>
     <string name="msg_fleet_accessed">Opened \"%1$s\"</string>
     <string name="msg_edit_requires_passcode">Enter \"%1$s\"\'s passcode to make edits</string>
-    <string name="dialog_qr_not_found_no_fleet_body">No vehicle in your accessible fleets matches QR code \"%1$s\". Open a fleet with its passcode to register a new vehicle with this QR code.</string>
+    <string name="msg_deep_link_vehicle_not_found">Vehicle \"%1$s\" was not found in your assigned fleets</string>
+    <string name="dialog_qr_not_found_no_fleet_body">No vehicle in your accessible fleets matches QR code \"%1$s\". Open a fleet to register a new vehicle with this QR code.</string>
     <string name="action_close">Close</string>
+
+    <!-- Leave Fleet Controls -->
+    <string name="action_leave_fleet">Leave Fleet</string>
+    <string name="cd_leave_fleet">Leave fleet</string>
+    <string name="dialog_leave_fleet_title">Leave Fleet?</string>
+    <string name="dialog_leave_fleet_body">You will lose access to \"%1$s\" and its vehicles immediately. Only a Fleet Admin or Enterprise Admin can add you back.</string>
 
     <!-- Google Sign-In & Account Menu -->
     <string name="auth_subtitle">Role-Based Enterprise Fleet &amp; Waiver Tracker</string>
     <string name="auth_feature_admin_title">Admin-Protected Enterprise Control</string>
     <string name="auth_feature_admin_body">Only verified admins with the Admin Access Code can view all fleets, inspect the enterprise overview, and manage fleet membership.</string>
     <string name="auth_feature_fleet_title">Google Account Fleet Assignment</string>
-    <string name="auth_feature_fleet_body">Sign in with Google to access only the fleets assigned to your account, each protected by its own fleet passcode.</string>
+    <string name="auth_feature_fleet_body">Sign in with Google for direct access to your assigned fleet without re-entering a fleet password every time, and leave a fleet whenever needed.</string>
     <string name="auth_feature_qr_title">Instant QR Vehicle Lookup</string>
-    <string name="auth_feature_qr_body">Scan vehicle QR stickers to pull up registration details and non-safety waiver items in seconds.</string>
+    <string name="auth_feature_qr_body">Scan vehicle QR stickers from your phone\'s default camera app or Waiver It to open the vehicle record in seconds.</string>
     <string name="auth_signing_in">Signing in…</string>
     <string name="action_sign_in_google">Sign in with Google</string>
     <string name="action_sign_out">Sign Out</string>
@@ -351,7 +360,8 @@
     <string name="section_fleet_assignments_title">Fleet Admins &amp; Member Access</string>
     <string name="section_fleet_assignments_subtitle">Assign Fleet Admins and team members by Google email for each fleet.</string>
     <string name="section_assigned_google_accounts">Assigned Google Accounts</string>
-    <string name="helper_assigned_google_accounts">Assigned Google accounts can view this fleet and access it with its passcode.</string>
+    <string name="helper_assigned_google_accounts">Assigned Google accounts get direct access to this fleet without re-entering its passcode and can leave the fleet themselves.</string>
+    <string name="helper_membership_limits">Limits: Regular members can belong to 1 fleet max · Fleet Admins up to 3 fleets · Enterprise Admins have access to all fleets.</string>
     <string name="section_fleet_admins_title">Fleet Admins</string>
     <string name="helper_fleet_admins">Assigned by Enterprise Admins only. Fleet Admins can add or remove members for this specific fleet.</string>
     <string name="admin_no_fleets_yet">No fleets created yet. Tap New Fleet to create your first fleet.</string>

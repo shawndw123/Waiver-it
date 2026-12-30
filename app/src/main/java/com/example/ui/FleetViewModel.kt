@@ -16,6 +16,7 @@ import com.example.data.VehicleSaveResult
 import com.example.data.VehicleWithWaivers
 import com.example.data.WaiverCategory
 import com.example.data.WaiverItemEntity
+import com.example.qr.VehicleDeepLink
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,7 +64,9 @@ data class FleetGroupUi(
     val fleet: FleetEntity,
     val vehicles: List<VehicleWithWaivers>,
     val isFleetAdmin: Boolean,
-    val canManageMembers: Boolean
+    val canManageMembers: Boolean,
+    val hasDirectAccess: Boolean,
+    val canLeaveFleet: Boolean
 ) {
     val vehicleCount: Int get() = vehicles.size
     val activeWaiverCount: Int get() = vehicles.sumOf { it.activeWaiverCount }
@@ -82,12 +85,14 @@ sealed interface FleetFeedbackEvent {
     data class FleetCreated(val fleetName: String) : FleetFeedbackEvent
     data class FleetUpdated(val fleetName: String) : FleetFeedbackEvent
     data class FleetDeleted(val fleetName: String) : FleetFeedbackEvent
+    data class FleetLeft(val fleetName: String) : FleetFeedbackEvent
     data class FleetAccessed(val fleetName: String) : FleetFeedbackEvent
     data class EditRequiresPasscode(val fleetName: String) : FleetFeedbackEvent
     data class VehicleAdded(val registrationNumber: String) : FleetFeedbackEvent
     data class VehicleUpdated(val registrationNumber: String) : FleetFeedbackEvent
     data class VehicleDeleted(val registrationNumber: String) : FleetFeedbackEvent
     data class VehicleFoundByQr(val registrationNumber: String) : FleetFeedbackEvent
+    data class DeepLinkVehicleNotFound(val qrCode: String) : FleetFeedbackEvent
     data class VehicleQrUpdated(val registrationNumber: String) : FleetFeedbackEvent
     data object DuplicateQrCode : FleetFeedbackEvent
     data object WaiverAdded : FleetFeedbackEvent
@@ -208,6 +213,7 @@ class FleetViewModel(
     private val isAdminUnlockedFlow = MutableStateFlow(false)
     private val isSeedingExamplesFlow = MutableStateFlow(false)
     private var hasAutoSeededThisSession = false
+    private var hasReconciledMembershipsThisSession = false
 
     private val searchQueryFlow = MutableStateFlow("")
     private val fleetFilterFlow = MutableStateFlow(FleetFilter.ALL)
@@ -412,12 +418,15 @@ class FleetViewModel(
 
         val fleetGroups = visibleFleets.map { fleet ->
             val fleetVehicles = vehiclesByFleet[fleet.id].orEmpty()
+            val isAssignedToUser = fleet.assignedEmails.any { it.equals(userEmailLower, ignoreCase = true) }
             val isFleetAdmin = fleet.hasFleetAdmin(userEmailLower)
             FleetGroupUi(
                 fleet = fleet,
                 vehicles = fleetVehicles,
                 isFleetAdmin = isFleetAdmin,
-                canManageMembers = adminSession.isAdminUnlocked || isFleetAdmin
+                canManageMembers = adminSession.isAdminUnlocked || isFleetAdmin,
+                hasDirectAccess = adminSession.isAdminUnlocked || isAssignedToUser || !fleet.hasPasscode,
+                canLeaveFleet = isAssignedToUser
             )
         }
         val isAnyFleetAdmin = fleetGroups.any { it.isFleetAdmin }
@@ -512,9 +521,14 @@ class FleetViewModel(
             allVehiclesWithWaivers.firstOrNull { it.vehicle.id == id }
         }
         val selectedVehicleFleet = selectedVehicle?.let { fleetMap[it.vehicle.fleetId] }
+        val isAssignedToSelectedFleet = selectedVehicleFleet?.assignedEmails?.any {
+            it.equals(userEmailLower, ignoreCase = true)
+        } == true
         val canEditSelected = selectedVehicle != null &&
             selectedVehicleFleet != null && (
-                !selectedVehicleFleet.hasPasscode ||
+                adminSession.isAdminUnlocked ||
+                    isAssignedToSelectedFleet ||
+                    !selectedVehicleFleet.hasPasscode ||
                     activeFleet?.fleet?.id == selectedVehicleFleet.id ||
                     nav.verifiedVehicleEditId == selectedVehicle.vehicle.id
                 )
@@ -566,6 +580,24 @@ class FleetViewModel(
             currentUserDisplayName = currentUserDisplayName
         )
     )
+
+    init {
+        viewModelScope.launch {
+            uiState.collect { state ->
+                if (!hasReconciledMembershipsThisSession &&
+                    state.isAdminUnlocked &&
+                    !state.isLoading &&
+                    state.fleets.isNotEmpty()
+                ) {
+                    hasReconciledMembershipsThisSession = true
+                    fleetRepository.reconcileUserMemberships(
+                        fleets = state.fleets.map { it.fleet },
+                        enterpriseAdminEmails = state.admins.map { it.email.lowercase() }.toSet() + userEmailLower
+                    )
+                }
+            }
+        }
+    }
 
     // --- Admin Bootstrap, Unlock & Multi-Admin Controls ---
 
@@ -803,8 +835,9 @@ class FleetViewModel(
         fleetHubSearchQueryFlow.value = ""
     }
 
-    fun openNoPasscodeFleet(fleet: FleetEntity) {
-        if (!fleet.hasPasscode) {
+    fun openFleetDirectly(fleet: FleetEntity) {
+        val isAssigned = fleet.assignedEmails.any { it.equals(userEmailLower, ignoreCase = true) }
+        if (uiState.value.isAdminUnlocked || isAssigned || !fleet.hasPasscode) {
             activeSectionFlow.value = AppSection.FLEETS
             activeFleetIdFlow.value = fleet.id
             selectedVehicleIdFlow.value = null
@@ -812,6 +845,10 @@ class FleetViewModel(
             searchQueryFlow.value = ""
             fleetFilterFlow.value = FleetFilter.ALL
         }
+    }
+
+    fun openNoPasscodeFleet(fleet: FleetEntity) {
+        openFleetDirectly(fleet)
     }
 
     fun exitActiveFleet() {
@@ -983,7 +1020,7 @@ class FleetViewModel(
             if (enterpriseFleetFilterIdFlow.value == fleet.id) {
                 enterpriseFleetFilterIdFlow.value = null
             }
-            val result = fleetRepository.deleteFleet(fleet.id)
+            val result = fleetRepository.deleteFleet(fleet)
             if (result.isSuccess) {
                 _feedbackEvents.tryEmit(FleetFeedbackEvent.FleetDeleted(fleet.name))
             } else {
@@ -993,6 +1030,38 @@ class FleetViewModel(
                     )
                 )
             }
+        }
+    }
+
+    fun leaveFleet(
+        fleet: FleetEntity,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = fleetRepository.leaveFleet(
+                fleet = fleet,
+                callerEmailLower = userEmailLower
+            )
+            if (result.isSuccess) {
+                if (activeFleetIdFlow.value == fleet.id) {
+                    activeFleetIdFlow.value = null
+                }
+                if (uiState.value.selectedVehicle?.vehicle?.fleetId == fleet.id) {
+                    selectedVehicleIdFlow.value = null
+                    verifiedVehicleEditIdFlow.value = null
+                }
+                if (enterpriseFleetFilterIdFlow.value == fleet.id) {
+                    enterpriseFleetFilterIdFlow.value = null
+                }
+                _feedbackEvents.tryEmit(FleetFeedbackEvent.FleetLeft(fleet.name))
+            } else {
+                _feedbackEvents.tryEmit(
+                    FleetFeedbackEvent.ErrorMessage(
+                        result.exceptionOrNull()?.localizedMessage ?: "Failed to leave fleet"
+                    )
+                )
+            }
+            onResult(result)
         }
     }
 
@@ -1049,23 +1118,54 @@ class FleetViewModel(
         rawCode: String,
         onNotFound: (String) -> Unit
     ) {
-        val trimmed = rawCode.trim()
-        if (trimmed.isEmpty()) return
+        val normalized = VehicleDeepLink.extractCode(rawCode).ifEmpty { rawCode.trim() }
+        if (normalized.isEmpty()) return
 
         val visibleVehicles = uiState.value.fleets.flatMap { it.vehicles }.map { it.vehicle }
         val match = visibleVehicles.firstOrNull {
-            it.qrCode.equals(trimmed, ignoreCase = true) ||
-                it.registrationNumber.equals(trimmed, ignoreCase = true)
+            it.qrCode.equals(normalized, ignoreCase = true) ||
+                it.registrationNumber.equals(normalized, ignoreCase = true)
         }
         if (match != null) {
             if (activeFleetIdFlow.value != match.fleetId) {
                 verifiedVehicleEditIdFlow.value = null
             }
+            val fleetGroup = uiState.value.fleets.firstOrNull { it.fleet.id == match.fleetId }
+            if (fleetGroup != null && fleetGroup.hasDirectAccess) {
+                activeFleetIdFlow.value = match.fleetId
+            }
             selectedVehicleIdFlow.value = match.id
             waiverFilterFlow.value = WaiverFilter.ACTIVE
             _feedbackEvents.tryEmit(FleetFeedbackEvent.VehicleFoundByQr(match.registrationNumber))
         } else {
-            onNotFound(trimmed)
+            onNotFound(normalized)
+        }
+    }
+
+    /**
+     * Resolves an incoming OS camera deep link (`waiverit://vehicle?code=...`) strictly within
+     * the signed-in user's accessible fleets so unauthorized fleets are never exposed.
+     */
+    fun resolveVehicleDeepLink(rawCode: String) {
+        val normalized = VehicleDeepLink.extractCode(rawCode).ifEmpty { rawCode.trim() }
+        if (normalized.isEmpty()) return
+
+        val visibleVehicles = uiState.value.fleets.flatMap { it.vehicles }.map { it.vehicle }
+        val match = visibleVehicles.firstOrNull {
+            it.qrCode.equals(normalized, ignoreCase = true) ||
+                it.registrationNumber.equals(normalized, ignoreCase = true)
+        }
+        if (match != null) {
+            activeSectionFlow.value = AppSection.FLEETS
+            val fleetGroup = uiState.value.fleets.firstOrNull { it.fleet.id == match.fleetId }
+            if (fleetGroup != null && fleetGroup.hasDirectAccess) {
+                activeFleetIdFlow.value = match.fleetId
+            }
+            selectedVehicleIdFlow.value = match.id
+            waiverFilterFlow.value = WaiverFilter.ACTIVE
+            _feedbackEvents.tryEmit(FleetFeedbackEvent.VehicleFoundByQr(match.registrationNumber))
+        } else {
+            _feedbackEvents.tryEmit(FleetFeedbackEvent.DeepLinkVehicleNotFound(normalized))
         }
     }
 
@@ -1297,10 +1397,14 @@ class FleetViewModel(
     private fun findVisibleFleet(fleetId: String): FleetEntity? =
         uiState.value.fleets.firstOrNull { it.fleet.id == fleetId }?.fleet
 
-    private fun isFleetWritable(fleet: FleetEntity, forVehicleId: String? = null): Boolean =
-        !fleet.hasPasscode ||
+    private fun isFleetWritable(fleet: FleetEntity, forVehicleId: String? = null): Boolean {
+        val isAssigned = fleet.assignedEmails.any { it.equals(userEmailLower, ignoreCase = true) }
+        return uiState.value.isAdminUnlocked ||
+            isAssigned ||
+            !fleet.hasPasscode ||
             activeFleetIdFlow.value == fleet.id ||
             (forVehicleId != null && verifiedVehicleEditIdFlow.value == forVehicleId)
+    }
 
     private fun unwrapFirestoreError(error: Throwable): Throwable {
         val firestoreError = generateSequence(error) { it.cause }

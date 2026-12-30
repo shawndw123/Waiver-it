@@ -759,6 +759,24 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
     })
   );
 
+  // Seed userMemberships for fleetAdminEmail and MEMBER_EMAIL
+  await assertSucceeds(
+    adminDb.collection("userMemberships").doc(fleetAdminEmail).set({
+      email: fleetAdminEmail,
+      memberFleetIds: ["north_fleet"],
+      adminFleetIds: ["north_fleet"],
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("userMemberships").doc(MEMBER_EMAIL).set({
+      email: MEMBER_EMAIL,
+      memberFleetIds: ["north_fleet"],
+      adminFleetIds: [],
+      updatedAt: now,
+    })
+  );
+
   // Enterprise Admin cannot set fleetAdminEmails that aren't in assignedEmails
   await assertFails(
     adminDb.collection("fleets").doc("north_fleet").update({
@@ -767,12 +785,26 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
     })
   );
 
-  // Fleet Admin CAN add newDriverEmail to north_fleet and batch-sync vehicles & waiverItems
+  // Fleet Admin CANNOT bypass userMemberships when adding a new member
+  await assertFails(
+    fleetAdminDb.collection("fleets").doc("north_fleet").update({
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL, newDriverEmail],
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Fleet Admin CAN add newDriverEmail to north_fleet when atomically syncing userMemberships, vehicles & waiverItems
   const updatedAssigned = [fleetAdminEmail, MEMBER_EMAIL, newDriverEmail];
   const t1 = new Date(Date.now() - 2000);
   const addMemberBatch = fleetAdminDb.batch();
   addMemberBatch.update(fleetAdminDb.collection("fleets").doc("north_fleet"), {
     assignedEmails: updatedAssigned,
+    updatedAt: t1,
+  });
+  addMemberBatch.set(fleetAdminDb.collection("userMemberships").doc(newDriverEmail), {
+    email: newDriverEmail,
+    memberFleetIds: ["north_fleet"],
+    adminFleetIds: [],
     updatedAt: t1,
   });
   addMemberBatch.update(fleetAdminDb.collection("vehicles").doc("north_veh_1"), {
@@ -799,6 +831,10 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
     assignedEmails: reducedAssigned,
     updatedAt: t2,
   });
+  removeMemberBatch.update(fleetAdminDb.collection("userMemberships").doc(MEMBER_EMAIL), {
+    memberFleetIds: [],
+    updatedAt: t2,
+  });
   removeMemberBatch.update(fleetAdminDb.collection("vehicles").doc("north_veh_1"), {
     assignedEmails: reducedAssigned,
     updatedAt: t2,
@@ -810,7 +846,7 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
   await assertSucceeds(removeMemberBatch.commit());
   await assertFails(memberDb.collection("fleets").doc("north_fleet").get());
 
-  // Fleet Admin CANNOT modify fleetAdminEmails (cannot promote someone else or demote self)
+  // Fleet Admin CANNOT modify fleetAdminEmails (cannot promote someone else or demote self via Tier 2)
   await assertFails(
     fleetAdminDb.collection("fleets").doc("north_fleet").update({
       fleetAdminEmails: [fleetAdminEmail, newDriverEmail],
@@ -824,7 +860,7 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
     })
   );
 
-  // Fleet Admin CANNOT drop a Fleet Admin out of assignedEmails
+  // Fleet Admin CANNOT drop another Fleet Admin out of assignedEmails
   await assertFails(
     fleetAdminDb.collection("fleets").doc("north_fleet").update({
       assignedEmails: [newDriverEmail],
@@ -839,7 +875,7 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
   await assertFails(fleetAdminDb.collection("admins").get());
   await assertFails(fleetAdminDb.collection("enterprise").doc("admin_security").get());
 
-  // Regular assigned member (newDriver) CANNOT modify assignedEmails or fleetAdminEmails
+  // Regular assigned member (newDriver) CANNOT add anyone or modify fleetAdminEmails
   await assertFails(
     newDriverDb.collection("fleets").doc("north_fleet").update({
       assignedEmails: [fleetAdminEmail, newDriverEmail, OTHER_EMAIL],
@@ -853,5 +889,231 @@ test("Fleet Admin can add/remove members on their fleet only and cannot escalate
     })
   );
 });
+
+// 9. Self-Leave Fleet (Members & Fleet Admins can leave, cannot re-add themselves or remove others)
+test("Assigned members and Fleet Admins can leave a fleet themselves but cannot add themselves back or remove others", async () => {
+  await seedBootstrappedEnterprise();
+  const adminDb = verifiedCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const fleetAdminEmail = "lead.north@company.com";
+  const fleetAdminDb = verifiedCtx("lead_uid", fleetAdminEmail).firestore();
+  const memberDb = verifiedCtx(MEMBER_UID, MEMBER_EMAIL).firestore();
+  const now = new Date(Date.now() - 4000);
+
+  const seedBatch = adminDb.batch();
+  seedBatch.set(adminDb.collection("fleets").doc("north_fleet"), {
+    name: "North Region Logistics",
+    nameLower: "north region logistics",
+    passcodeHash: SAMPLE_HASH,
+    passcodeSalt: SAMPLE_SALT,
+    assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+    fleetAdminEmails: [fleetAdminEmail],
+    createdByUid: ADMIN_UID,
+    createdAt: now,
+    updatedAt: now,
+  });
+  seedBatch.set(adminDb.collection("userMemberships").doc(fleetAdminEmail), {
+    email: fleetAdminEmail,
+    memberFleetIds: ["north_fleet"],
+    adminFleetIds: ["north_fleet"],
+    updatedAt: now,
+  });
+  seedBatch.set(adminDb.collection("userMemberships").doc(MEMBER_EMAIL), {
+    email: MEMBER_EMAIL,
+    memberFleetIds: ["north_fleet"],
+    adminFleetIds: [],
+    updatedAt: now,
+  });
+  await assertSucceeds(seedBatch.commit());
+
+  await assertSucceeds(
+    adminDb.collection("vehicles").doc("north_veh_1").set({
+      fleetId: "north_fleet",
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      registrationNumber: "NR-1042",
+      serialNumber: "SN-NORTH-1",
+      make: "Ford",
+      model: "Transit 350",
+      year: 2024,
+      qrCode: "WIT-NR1042",
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("waiverItems").doc("north_waiver_1").set({
+      vehicleId: "north_veh_1",
+      fleetId: "north_fleet",
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      category: "PAINT_SCUFF",
+      areaLocation: "Rear bumper",
+      description: "Cosmetic scuff",
+      safetyVerified: true,
+      resolved: false,
+      createdByUid: ADMIN_UID,
+      recordedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Regular member CANNOT remove another user (fleetAdminEmail)
+  await assertFails(
+    memberDb.collection("fleets").doc("north_fleet").update({
+      assignedEmails: [MEMBER_EMAIL],
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Regular member CAN leave north_fleet atomically (fleet + userMembership + vehicle + waiver)
+  const t1 = new Date(Date.now() - 2000);
+  const memberLeaveBatch = memberDb.batch();
+  memberLeaveBatch.update(memberDb.collection("fleets").doc("north_fleet"), {
+    assignedEmails: [fleetAdminEmail],
+    fleetAdminEmails: [fleetAdminEmail],
+    updatedAt: t1,
+  });
+  memberLeaveBatch.update(memberDb.collection("userMemberships").doc(MEMBER_EMAIL), {
+    memberFleetIds: [],
+    adminFleetIds: [],
+    updatedAt: t1,
+  });
+  memberLeaveBatch.update(memberDb.collection("vehicles").doc("north_veh_1"), {
+    assignedEmails: [fleetAdminEmail],
+    updatedAt: t1,
+  });
+  memberLeaveBatch.update(memberDb.collection("waiverItems").doc("north_waiver_1"), {
+    assignedEmails: [fleetAdminEmail],
+    updatedAt: t1,
+  });
+  await assertSucceeds(memberLeaveBatch.commit());
+
+  // After leaving, regular member immediately loses access and CANNOT add themselves back
+  await assertFails(memberDb.collection("fleets").doc("north_fleet").get());
+  await assertFails(memberDb.collection("vehicles").doc("north_veh_1").get());
+  await assertFails(
+    memberDb.collection("fleets").doc("north_fleet").update({
+      assignedEmails: [fleetAdminEmail, MEMBER_EMAIL],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Fleet Admin CAN also leave north_fleet themselves (removes self from both assignedEmails & fleetAdminEmails)
+  const t2 = new Date(Date.now() - 1000);
+  const adminLeaveBatch = fleetAdminDb.batch();
+  adminLeaveBatch.update(fleetAdminDb.collection("fleets").doc("north_fleet"), {
+    assignedEmails: [],
+    fleetAdminEmails: [],
+    updatedAt: t2,
+  });
+  adminLeaveBatch.update(fleetAdminDb.collection("userMemberships").doc(fleetAdminEmail), {
+    memberFleetIds: [],
+    adminFleetIds: [],
+    updatedAt: t2,
+  });
+  adminLeaveBatch.update(fleetAdminDb.collection("vehicles").doc("north_veh_1"), {
+    assignedEmails: [],
+    updatedAt: t2,
+  });
+  adminLeaveBatch.update(fleetAdminDb.collection("waiverItems").doc("north_waiver_1"), {
+    assignedEmails: [],
+    updatedAt: t2,
+  });
+  await assertSucceeds(adminLeaveBatch.commit());
+  await assertFails(fleetAdminDb.collection("fleets").doc("north_fleet").get());
+});
+
+// 10. Role-Based Fleet Membership Caps (1 Fleet for Members, 3 Fleets for Fleet Admins, Unlimited for Enterprise Admins)
+test("Membership limits enforce 1 fleet max for regular members, 3 fleets max for Fleet Admins, and unlimited for Enterprise Admins", async () => {
+  await seedBootstrappedEnterprise();
+  const adminDb = verifiedCtx(ADMIN_UID, ADMIN_EMAIL).firestore();
+  const fleetAdminEmail = "regional.lead@company.com";
+  const fleetAdminDb = verifiedCtx("regional_lead_uid", fleetAdminEmail).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  // Enterprise Admin creates 4 fleets (f1..f4) and assigns ADMIN_EMAIL (Enterprise Admin) to all 4 -> SUCCEEDS (unlimited)
+  const setupBatch = adminDb.batch();
+  for (const id of ["f1", "f2", "f3", "f4"]) {
+    setupBatch.set(adminDb.collection("fleets").doc(id), {
+      name: `Fleet ${id}`,
+      nameLower: `fleet ${id}`,
+      passcodeHash: SAMPLE_HASH,
+      passcodeSalt: SAMPLE_SALT,
+      assignedEmails: id === "f1" ? [ADMIN_EMAIL, fleetAdminEmail, MEMBER_EMAIL] : [ADMIN_EMAIL, fleetAdminEmail],
+      fleetAdminEmails: id === "f1" || id === "f2" ? [fleetAdminEmail] : [],
+      createdByUid: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  // Enterprise Admin assigned to all 4 fleets -> ALLOWED
+  setupBatch.set(adminDb.collection("userMemberships").doc(ADMIN_EMAIL), {
+    email: ADMIN_EMAIL,
+    memberFleetIds: ["f1", "f2", "f3", "f4"],
+    adminFleetIds: [],
+    updatedAt: now,
+  });
+  // Regular member assigned to 1 fleet (f1) -> ALLOWED
+  setupBatch.set(adminDb.collection("userMemberships").doc(MEMBER_EMAIL), {
+    email: MEMBER_EMAIL,
+    memberFleetIds: ["f1"],
+    adminFleetIds: [],
+    updatedAt: now,
+  });
+  // Fleet Admin assigned to 3 fleets (f1, f2, f3) -> ALLOWED
+  setupBatch.set(adminDb.collection("userMemberships").doc(fleetAdminEmail), {
+    email: fleetAdminEmail,
+    memberFleetIds: ["f1", "f2", "f3"],
+    adminFleetIds: ["f1", "f2"],
+    updatedAt: now,
+  });
+  await assertSucceeds(setupBatch.commit());
+
+  // Regular member (MEMBER_EMAIL) CANNOT be added to a 2nd fleet (f2) by Fleet Admin
+  const t1 = new Date(Date.now() - 2000);
+  const memberSecondFleetByLead = fleetAdminDb.batch();
+  memberSecondFleetByLead.update(fleetAdminDb.collection("fleets").doc("f2"), {
+    assignedEmails: [ADMIN_EMAIL, fleetAdminEmail, MEMBER_EMAIL],
+    updatedAt: t1,
+  });
+  memberSecondFleetByLead.update(fleetAdminDb.collection("userMemberships").doc(MEMBER_EMAIL), {
+    memberFleetIds: ["f1", "f2"],
+    updatedAt: t1,
+  });
+  await assertFails(memberSecondFleetByLead.commit());
+
+  // Regular member CANNOT be given 2 fleets in userMemberships even by Enterprise Admin
+  await assertFails(
+    adminDb.collection("userMemberships").doc(MEMBER_EMAIL).update({
+      memberFleetIds: ["f1", "f2"],
+      updatedAt: t1,
+    })
+  );
+
+  // Fleet Admin CANNOT be assigned to a 4th fleet (f4)
+  await assertFails(
+    adminDb.collection("userMemberships").doc(fleetAdminEmail).update({
+      memberFleetIds: ["f1", "f2", "f3", "f4"],
+      adminFleetIds: ["f1", "f2"],
+      updatedAt: t1,
+    })
+  );
+
+  // Fleet Admin CANNOT be demoted to regular member while still assigned to >1 fleet
+  await assertFails(
+    adminDb.collection("userMemberships").doc(fleetAdminEmail).update({
+      memberFleetIds: ["f1", "f2"],
+      adminFleetIds: [],
+      updatedAt: t1,
+    })
+  );
+
+  // Non-admin / non-fleet-admin CANNOT list userMemberships or inspect another user's memberships
+  const memberDb = verifiedCtx(MEMBER_UID, MEMBER_EMAIL).firestore();
+  await assertFails(memberDb.collection("userMemberships").get());
+  await assertFails(memberDb.collection("userMemberships").doc(fleetAdminEmail).get());
+  await assertSucceeds(memberDb.collection("userMemberships").doc(MEMBER_EMAIL).get());
+  await assertSucceeds(fleetAdminDb.collection("userMemberships").doc(MEMBER_EMAIL).get());
+});
+
 
 

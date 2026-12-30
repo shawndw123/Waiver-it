@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -86,6 +87,7 @@ import com.example.data.FleetEntity
 import com.example.data.FleetRepository
 import com.example.data.VehicleEntity
 import com.example.data.WaiverItemEntity
+import com.example.qr.VehicleDeepLink
 import com.example.ui.AppSection
 import com.example.ui.EnterpriseBootstrapState
 import com.example.ui.FleetFeedbackEvent
@@ -111,6 +113,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private sealed interface ActiveQrScanRequest {
     data object SearchVehicle : ActiveQrScanRequest
@@ -124,22 +128,41 @@ private sealed interface PendingPasscodeAction {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingDeepLinkCodeFlow = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+        VehicleDeepLink.extractFromIntent(intent)?.let { code ->
+            pendingDeepLinkCodeFlow.value = code
+        }
 
         setContent {
             FleetTrackerTheme {
-                AppContent()
+                AppContent(
+                    pendingDeepLinkCodeFlow = pendingDeepLinkCodeFlow,
+                    onConsumeDeepLink = { pendingDeepLinkCodeFlow.value = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        VehicleDeepLink.extractFromIntent(intent)?.let { code ->
+            pendingDeepLinkCodeFlow.value = code
         }
     }
 }
 
 @Composable
-private fun AppContent() {
+private fun AppContent(
+    pendingDeepLinkCodeFlow: StateFlow<String?>,
+    onConsumeDeepLink: () -> Unit
+) {
     val auth = remember { Firebase.auth }
     val currentUser by remember(auth) { auth.authStateFlow() }
         .collectAsStateWithLifecycle(initialValue = auth.currentUser)
@@ -149,14 +172,20 @@ private fun AppContent() {
         AuthScreen(onAuthSuccess = {})
     } else {
         key(user.uid) {
-            FleetTrackerWorkspace(currentUser = user)
+            FleetTrackerWorkspace(
+                currentUser = user,
+                pendingDeepLinkCodeFlow = pendingDeepLinkCodeFlow,
+                onConsumeDeepLink = onConsumeDeepLink
+            )
         }
     }
 }
 
 @Composable
 private fun FleetTrackerWorkspace(
-    currentUser: FirebaseUser
+    currentUser: FirebaseUser,
+    pendingDeepLinkCodeFlow: StateFlow<String?>,
+    onConsumeDeepLink: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -284,6 +313,8 @@ private fun FleetTrackerWorkspace(
         EnterpriseBootstrapState.Ready -> {
             FleetTrackerApp(
                 fleetViewModel = fleetViewModel,
+                pendingDeepLinkCodeFlow = pendingDeepLinkCodeFlow,
+                onConsumeDeepLink = onConsumeDeepLink,
                 onSignOutClick = handleSignOut
             )
         }
@@ -293,11 +324,22 @@ private fun FleetTrackerWorkspace(
 @Composable
 fun FleetTrackerApp(
     fleetViewModel: FleetViewModel,
+    pendingDeepLinkCodeFlow: StateFlow<String?>,
+    onConsumeDeepLink: () -> Unit,
     onSignOutClick: () -> Unit
 ) {
     val uiState by fleetViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingDeepLinkCode by pendingDeepLinkCodeFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+
+    LaunchedEffect(pendingDeepLinkCode, uiState.isLoading, uiState.bootstrapState) {
+        val code = pendingDeepLinkCode ?: return@LaunchedEffect
+        if (uiState.bootstrapState == EnterpriseBootstrapState.Ready && !uiState.isLoading) {
+            fleetViewModel.resolveVehicleDeepLink(code)
+            onConsumeDeepLink()
+        }
+    }
 
     var showAdminUnlockDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -346,6 +388,8 @@ fun FleetTrackerApp(
                     context.getString(R.string.msg_fleet_updated, event.fleetName)
                 is FleetFeedbackEvent.FleetDeleted ->
                     context.getString(R.string.msg_fleet_deleted, event.fleetName)
+                is FleetFeedbackEvent.FleetLeft ->
+                    context.getString(R.string.msg_fleet_left, event.fleetName)
                 is FleetFeedbackEvent.FleetAccessed ->
                     context.getString(R.string.msg_fleet_accessed, event.fleetName)
                 is FleetFeedbackEvent.EditRequiresPasscode ->
@@ -358,6 +402,8 @@ fun FleetTrackerApp(
                     context.getString(R.string.msg_vehicle_deleted, event.registrationNumber)
                 is FleetFeedbackEvent.VehicleFoundByQr ->
                     context.getString(R.string.msg_vehicle_found_qr, event.registrationNumber)
+                is FleetFeedbackEvent.DeepLinkVehicleNotFound ->
+                    context.getString(R.string.msg_deep_link_vehicle_not_found, event.qrCode)
                 is FleetFeedbackEvent.VehicleQrUpdated ->
                     context.getString(R.string.msg_qr_updated, event.registrationNumber)
                 FleetFeedbackEvent.DuplicateQrCode ->
@@ -650,17 +696,18 @@ fun FleetTrackerApp(
                                                     activeQrScanRequest = ActiveQrScanRequest.SearchVehicle
                                                 },
                                                 onFleetClick = { group ->
-                                                    if (group.fleet.hasPasscode) {
+                                                    if (group.hasDirectAccess) {
+                                                        fleetViewModel.openFleetDirectly(group.fleet)
+                                                    } else {
                                                         pendingPasscodeAction = PendingPasscodeAction.EnterFleet(
                                                             fleet = group.fleet
                                                         )
-                                                    } else {
-                                                        fleetViewModel.openNoPasscodeFleet(group.fleet)
                                                     }
                                                 },
                                                 onCreateFleetClick = openCreateFleetForm,
                                                 onLoadExampleFleetsClick = fleetViewModel::loadExampleFleets,
                                                 onManageFleetMembersClick = { fleet -> fleetForMembersSheet = fleet },
+                                                onLeaveFleetClick = { fleet -> fleetViewModel.leaveFleet(fleet) },
                                                 onRequestUnlockAdmin = { showAdminUnlockDialog = true },
                                                 onLockAdmin = fleetViewModel::lockAdminMode,
                                                 onOpenAccountDialog = { showAccountDialog = true },
@@ -670,11 +717,15 @@ fun FleetTrackerApp(
                                             FleetDirectoryPane(
                                                 fleetName = activeFleet.fleet.name,
                                                 canManageMembers = activeFleet.canManageMembers,
+                                                canLeaveFleet = activeFleet.canLeaveFleet,
                                                 uiState = uiState,
                                                 isTwoPane = true,
                                                 onBackToFleets = fleetViewModel::exitActiveFleet,
                                                 onManageFleetMembersClick = {
                                                     fleetForMembersSheet = activeFleet.fleet
+                                                },
+                                                onLeaveFleetClick = {
+                                                    fleetViewModel.leaveFleet(activeFleet.fleet)
                                                 },
                                                 onFleetSettingsClick = {
                                                     fleetBeingEdited = activeFleet.fleet
@@ -847,11 +898,15 @@ fun FleetTrackerApp(
                                 FleetDirectoryPane(
                                     fleetName = activeFleet.fleet.name,
                                     canManageMembers = activeFleet.canManageMembers,
+                                    canLeaveFleet = activeFleet.canLeaveFleet,
                                     uiState = uiState,
                                     isTwoPane = false,
                                     onBackToFleets = fleetViewModel::exitActiveFleet,
                                     onManageFleetMembersClick = {
                                         fleetForMembersSheet = activeFleet.fleet
+                                    },
+                                    onLeaveFleetClick = {
+                                        fleetViewModel.leaveFleet(activeFleet.fleet)
                                     },
                                     onFleetSettingsClick = {
                                         fleetBeingEdited = activeFleet.fleet
@@ -880,17 +935,18 @@ fun FleetTrackerApp(
                                         activeQrScanRequest = ActiveQrScanRequest.SearchVehicle
                                     },
                                     onFleetClick = { group ->
-                                        if (group.fleet.hasPasscode) {
+                                        if (group.hasDirectAccess) {
+                                            fleetViewModel.openFleetDirectly(group.fleet)
+                                        } else {
                                             pendingPasscodeAction = PendingPasscodeAction.EnterFleet(
                                                 fleet = group.fleet
                                             )
-                                        } else {
-                                            fleetViewModel.openNoPasscodeFleet(group.fleet)
                                         }
                                     },
                                     onCreateFleetClick = openCreateFleetForm,
                                     onLoadExampleFleetsClick = fleetViewModel::loadExampleFleets,
                                     onManageFleetMembersClick = { fleet -> fleetForMembersSheet = fleet },
+                                    onLeaveFleetClick = { fleet -> fleetViewModel.leaveFleet(fleet) },
                                     onRequestUnlockAdmin = { showAdminUnlockDialog = true },
                                     onLockAdmin = fleetViewModel::lockAdminMode,
                                     onOpenAccountDialog = { showAccountDialog = true },
@@ -1082,7 +1138,7 @@ fun FleetTrackerApp(
                         )
                     }
                     ActiveQrScanRequest.AssignToForm -> {
-                        scannedQrForForm = scannedCode
+                        scannedQrForForm = VehicleDeepLink.extractCode(scannedCode).ifEmpty { scannedCode }
                     }
                     is ActiveQrScanRequest.ReassignVehicle -> {
                         fleetViewModel.updateVehicleQrCode(request.vehicle, scannedCode)

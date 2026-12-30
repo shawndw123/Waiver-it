@@ -697,7 +697,10 @@ private fun EnterpriseFleetCategoryHeader(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        FleetAccessBadge(hasPasscode = fleet.hasPasscode)
+                        FleetAccessBadge(
+                            hasPasscode = fleet.hasPasscode,
+                            hasDirectAccess = group.hasDirectAccess
+                        )
                         if (group.isFleetAdmin) {
                             FleetAdminBadge()
                         }

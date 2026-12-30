@@ -44,7 +44,9 @@ import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +60,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,12 +97,15 @@ fun FleetHubPane(
     onCreateFleetClick: () -> Unit,
     onLoadExampleFleetsClick: () -> Unit,
     onManageFleetMembersClick: (FleetEntity) -> Unit,
+    onLeaveFleetClick: (FleetEntity) -> Unit,
     onRequestUnlockAdmin: () -> Unit,
     onLockAdmin: () -> Unit,
     onOpenAccountDialog: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var fleetPendingLeave by remember { mutableStateOf<FleetEntity?>(null) }
+
     val isDark = isSystemInDarkTheme()
     val headerTopColor = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primary
     val headerBottomColor = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
@@ -472,12 +481,42 @@ fun FleetHubPane(
                             group = group,
                             onClick = { onFleetClick(group) },
                             onManageMembersClick = { onManageFleetMembersClick(group.fleet) },
+                            onLeaveFleetClick = { fleetPendingLeave = group.fleet },
                             modifier = Modifier.animateItem()
                         )
                     }
                 }
             }
         }
+    }
+
+    fleetPendingLeave?.let { targetFleet ->
+        AlertDialog(
+            onDismissRequest = { fleetPendingLeave = null },
+            title = { Text(stringResource(R.string.dialog_leave_fleet_title)) },
+            text = {
+                Text(stringResource(R.string.dialog_leave_fleet_body, targetFleet.name))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        fleetPendingLeave = null
+                        onLeaveFleetClick(targetFleet)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.testTag("confirm_leave_fleet_button")
+                ) {
+                    Text(stringResource(R.string.action_leave_fleet))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { fleetPendingLeave = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -486,6 +525,7 @@ private fun FleetHubCard(
     group: FleetGroupUi,
     onClick: () -> Unit,
     onManageMembersClick: () -> Unit,
+    onLeaveFleetClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val fleet = group.fleet
@@ -525,21 +565,25 @@ private fun FleetHubCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (fleet.hasPasscode) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                        color = when {
+                            group.hasDirectAccess -> MaterialTheme.colorScheme.tertiaryContainer
+                            fleet.hasPasscode -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.secondaryContainer
                         },
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (fleet.hasPasscode) Icons.Rounded.Lock else Icons.Rounded.Shield,
+                                imageVector = when {
+                                    group.hasDirectAccess -> Icons.Rounded.LockOpen
+                                    fleet.hasPasscode -> Icons.Rounded.Lock
+                                    else -> Icons.Rounded.Shield
+                                },
                                 contentDescription = null,
-                                tint = if (fleet.hasPasscode) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                tint = when {
+                                    group.hasDirectAccess -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    fleet.hasPasscode -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
                                 },
                                 modifier = Modifier.size(22.dp)
                             )
@@ -559,7 +603,10 @@ private fun FleetHubCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            FleetAccessBadge(hasPasscode = fleet.hasPasscode)
+                            FleetAccessBadge(
+                                hasPasscode = fleet.hasPasscode,
+                                hasDirectAccess = group.hasDirectAccess
+                            )
                             if (group.isFleetAdmin) {
                                 FleetAdminBadge()
                             }
@@ -577,6 +624,18 @@ private fun FleetHubCard(
                                 imageVector = Icons.Rounded.ManageAccounts,
                                 contentDescription = stringResource(R.string.cd_manage_fleet_members),
                                 tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (group.canLeaveFleet) {
+                        IconButton(
+                            onClick = onLeaveFleetClick,
+                            modifier = Modifier.testTag("hub_leave_fleet_${fleet.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = stringResource(R.string.cd_leave_fleet),
+                                tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -642,23 +701,28 @@ private fun FleetHubCard(
 @Composable
 fun FleetAccessBadge(
     hasPasscode: Boolean,
+    hasDirectAccess: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (hasPasscode) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
+    val bg = when {
+        hasDirectAccess -> MaterialTheme.colorScheme.tertiaryContainer
+        hasPasscode -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.secondaryContainer
     }
-    val fg = if (hasPasscode) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val fg = when {
+        hasDirectAccess -> MaterialTheme.colorScheme.onTertiaryContainer
+        hasPasscode -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val icon = if (hasPasscode) Icons.Rounded.Lock else Icons.Rounded.Shield
-    val textRes = if (hasPasscode) {
-        R.string.badge_fleet_passcode_required
-    } else {
-        R.string.badge_fleet_no_passcode
+    val icon = when {
+        hasDirectAccess -> Icons.Rounded.CheckCircle
+        hasPasscode -> Icons.Rounded.Lock
+        else -> Icons.Rounded.Shield
+    }
+    val textRes = when {
+        hasDirectAccess -> R.string.badge_fleet_direct_access
+        hasPasscode -> R.string.badge_fleet_passcode_required
+        else -> R.string.badge_fleet_no_passcode
     }
 
     Surface(

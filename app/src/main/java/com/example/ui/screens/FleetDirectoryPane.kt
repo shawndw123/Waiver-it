@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -40,7 +41,9 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -52,8 +55,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,10 +90,12 @@ import com.example.ui.theme.SerialMonoTextStyle
 fun FleetDirectoryPane(
     fleetName: String,
     canManageMembers: Boolean,
+    canLeaveFleet: Boolean,
     uiState: FleetUiState,
     isTwoPane: Boolean,
     onBackToFleets: () -> Unit,
     onManageFleetMembersClick: () -> Unit,
+    onLeaveFleetClick: () -> Unit,
     onFleetSettingsClick: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -96,6 +106,7 @@ fun FleetDirectoryPane(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackToFleets)
+    var showLeaveConfirm by remember { mutableStateOf(false) }
 
     val isDark = isSystemInDarkTheme()
     val headerTopColor = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primary
@@ -167,6 +178,18 @@ fun FleetDirectoryPane(
                             Icon(
                                 imageVector = Icons.Rounded.ManageAccounts,
                                 contentDescription = stringResource(R.string.cd_manage_fleet_members),
+                                tint = headerContentColor
+                            )
+                        }
+                    }
+                    if (canLeaveFleet) {
+                        IconButton(
+                            onClick = { showLeaveConfirm = true },
+                            modifier = Modifier.testTag("directory_leave_fleet_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = stringResource(R.string.cd_leave_fleet),
                                 tint = headerContentColor
                             )
                         }
@@ -436,6 +459,35 @@ fun FleetDirectoryPane(
                 }
             }
         }
+    }
+
+    if (showLeaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirm = false },
+            title = { Text(stringResource(R.string.dialog_leave_fleet_title)) },
+            text = {
+                Text(stringResource(R.string.dialog_leave_fleet_body, fleetName))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveConfirm = false
+                        onLeaveFleetClick()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.testTag("confirm_directory_leave_fleet_button")
+                ) {
+                    Text(stringResource(R.string.action_leave_fleet))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

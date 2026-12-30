@@ -3,11 +3,14 @@ package com.example
 import com.example.data.AdminRepository
 import com.example.data.FleetEntity
 import com.example.data.FleetRepository
+import com.example.data.MembershipValidationResult
 import com.example.data.PasscodeHasher
+import com.example.data.UserMembershipSnapshot
 import com.example.data.VehicleEntity
 import com.example.data.VehicleWithWaivers
 import com.example.data.WaiverCategory
 import com.example.data.WaiverItemEntity
+import com.example.qr.VehicleDeepLink
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,5 +181,183 @@ class MultiFleetTrackerTest {
         assertTrue(fleet.hasFleetAdmin("LEAD.NORTH@company.com"))
         assertFalse(fleet.hasFleetAdmin("metro.driver@company.com"))
     }
+
+    @Test
+    fun vehicleDeepLink_buildsAndParsesCleanlyWithoutDoubleWrapping() {
+        val uri = VehicleDeepLink.buildUri("WIT-NR4821")
+        assertEquals("waiverit://vehicle?code=WIT-NR4821", uri)
+        assertEquals("WIT-NR4821", VehicleDeepLink.extractCode(uri))
+        // Building from an existing deep link must not double-wrap
+        assertEquals("waiverit://vehicle?code=WIT-NR4821", VehicleDeepLink.buildUri(uri))
+
+        // Path-based and URL-encoded URIs
+        assertEquals("WIT-FL 4829", VehicleDeepLink.extractCode("waiverit://vehicle?code=WIT-FL%204829"))
+        assertEquals("WIT-METRO-01", VehicleDeepLink.extractCode("waiverit://vehicle/WIT-METRO-01"))
+
+        // Plain QR stickers pass through cleanly (with control chars stripped)
+        assertEquals("WIT-PLAIN-99", VehicleDeepLink.extractCode("  WIT-PLAIN-99\n\t "))
+
+        // Malformed or unknown-host waiverit:// URIs are rejected
+        assertEquals("", VehicleDeepLink.extractCode("waiverit://other?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.extractCode("waiverit://vehicle"))
+        assertEquals("", VehicleDeepLink.extractCode("   "))
+    }
+
+    @Test
+    fun membershipCap_regularMemberLimitedToSingleFleet() {
+        val driver = "driver@company.com"
+
+        // First fleet assignment succeeds
+        val first = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_1",
+            previousMembers = emptyList(),
+            previousFleetAdmins = emptyList(),
+            nextMembers = listOf(driver),
+            nextFleetAdmins = emptyList(),
+            currentSnapshots = emptyMap()
+        )
+        assertTrue(first is MembershipValidationResult.Valid)
+        val firstPlans = (first as MembershipValidationResult.Valid).plans
+        assertEquals(1, firstPlans.size)
+        assertEquals(listOf("fleet_1"), firstPlans[0].nextMemberFleetIds)
+        assertTrue(firstPlans[0].nextAdminFleetIds.isEmpty())
+
+        // Second fleet assignment as regular member is rejected
+        val second = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_2",
+            previousMembers = emptyList(),
+            previousFleetAdmins = emptyList(),
+            nextMembers = listOf(driver),
+            nextFleetAdmins = emptyList(),
+            currentSnapshots = mapOf(
+                driver to UserMembershipSnapshot(
+                    email = driver,
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = false,
+                    memberFleetIds = listOf("fleet_1"),
+                    adminFleetIds = emptyList()
+                )
+            )
+        )
+        assertTrue(second is MembershipValidationResult.Violated)
+        assertTrue((second as MembershipValidationResult.Violated).message.contains("1 fleet"))
+    }
+
+    @Test
+    fun membershipCap_fleetAdminAllowedUpToThreeFleetsAndBlockedOnFourth() {
+        val lead = "lead@company.com"
+
+        // 3rd fleet succeeds for a Fleet Admin
+        val third = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_3",
+            previousMembers = emptyList(),
+            previousFleetAdmins = emptyList(),
+            nextMembers = listOf(lead),
+            nextFleetAdmins = listOf(lead),
+            currentSnapshots = mapOf(
+                lead to UserMembershipSnapshot(
+                    email = lead,
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = false,
+                    memberFleetIds = listOf("fleet_1", "fleet_2"),
+                    adminFleetIds = listOf("fleet_1", "fleet_2")
+                )
+            )
+        )
+        assertTrue(third is MembershipValidationResult.Valid)
+        val thirdPlan = (third as MembershipValidationResult.Valid).plans.single()
+        assertEquals(listOf("fleet_1", "fleet_2", "fleet_3"), thirdPlan.nextMemberFleetIds)
+        assertEquals(listOf("fleet_1", "fleet_2", "fleet_3"), thirdPlan.nextAdminFleetIds)
+
+        // 4th fleet is rejected for a Fleet Admin
+        val fourth = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_4",
+            previousMembers = emptyList(),
+            previousFleetAdmins = emptyList(),
+            nextMembers = listOf(lead),
+            nextFleetAdmins = listOf(lead),
+            currentSnapshots = mapOf(
+                lead to UserMembershipSnapshot(
+                    email = lead,
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = false,
+                    memberFleetIds = listOf("fleet_1", "fleet_2", "fleet_3"),
+                    adminFleetIds = listOf("fleet_1", "fleet_2", "fleet_3")
+                )
+            )
+        )
+        assertTrue(fourth is MembershipValidationResult.Violated)
+        assertTrue((fourth as MembershipValidationResult.Violated).message.contains("3 fleets"))
+    }
+
+    @Test
+    fun membershipCap_demotingFleetAdminWithMultipleFleetsIsRejected() {
+        val lead = "lead@company.com"
+        val demotion = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_1",
+            previousMembers = listOf(lead),
+            previousFleetAdmins = listOf(lead),
+            nextMembers = listOf(lead),
+            nextFleetAdmins = emptyList(),
+            currentSnapshots = mapOf(
+                lead to UserMembershipSnapshot(
+                    email = lead,
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = false,
+                    memberFleetIds = listOf("fleet_1", "fleet_2"),
+                    adminFleetIds = listOf("fleet_1")
+                )
+            )
+        )
+        assertTrue(demotion is MembershipValidationResult.Violated)
+        assertTrue((demotion as MembershipValidationResult.Violated).message.contains("extra fleets"))
+    }
+
+    @Test
+    fun membershipCap_enterpriseAdminAllowedUnlimitedFleetsAndRemovalClearsMembership() {
+        val boss = "enterprise@company.com"
+        val fourthForEnterprise = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_4",
+            previousMembers = emptyList(),
+            previousFleetAdmins = emptyList(),
+            nextMembers = listOf(boss),
+            nextFleetAdmins = emptyList(),
+            currentSnapshots = mapOf(
+                boss to UserMembershipSnapshot(
+                    email = boss,
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = true,
+                    memberFleetIds = listOf("fleet_1", "fleet_2", "fleet_3"),
+                    adminFleetIds = emptyList()
+                )
+            )
+        )
+        assertTrue(fourthForEnterprise is MembershipValidationResult.Valid)
+        val plan = (fourthForEnterprise as MembershipValidationResult.Valid).plans.single()
+        assertEquals(4, plan.nextMemberFleetIds.size)
+
+        // Removing a member / leaving a fleet clears both member and admin lists
+        val leave = FleetRepository.validateMembershipAssignments(
+            fleetId = "fleet_1",
+            previousMembers = listOf("lead@company.com"),
+            previousFleetAdmins = listOf("lead@company.com"),
+            nextMembers = emptyList(),
+            nextFleetAdmins = emptyList(),
+            currentSnapshots = mapOf(
+                "lead@company.com" to UserMembershipSnapshot(
+                    email = "lead@company.com",
+                    existsInFirestore = true,
+                    isEnterpriseAdmin = false,
+                    memberFleetIds = listOf("fleet_1"),
+                    adminFleetIds = listOf("fleet_1")
+                )
+            )
+        )
+        assertTrue(leave is MembershipValidationResult.Valid)
+        val leavePlan = (leave as MembershipValidationResult.Valid).plans.single()
+        assertTrue(leavePlan.nextMemberFleetIds.isEmpty())
+        assertTrue(leavePlan.nextAdminFleetIds.isEmpty())
+    }
 }
+
 

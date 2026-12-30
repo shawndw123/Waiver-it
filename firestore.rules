@@ -56,12 +56,23 @@ service cloud.firestore {
     }
 
     // Enterprise Admin check (top-tier role)
+    function isEnterpriseAdminEmail(email) {
+      return isValidEmail(email) &&
+             exists(/databases/$(database)/documents/admins/$(email));
+    }
+
     function isAdmin() {
       return hasVerifiedEmail() &&
              exists(/databases/$(database)/documents/admins/$(userEmail()));
     }
 
     function isAssignedEmailList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 100 &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isFleetIdList(listVal) {
       return listVal is list &&
              listVal.size() <= 100 &&
              (listVal.size() == 0 || listVal[0] is string);
@@ -79,6 +90,81 @@ service cloud.firestore {
       return hasVerifiedEmail() &&
              exists(/databases/$(database)/documents/fleets/$(fleetId)) &&
              userEmail() in fleetAdminsOf(get(/databases/$(database)/documents/fleets/$(fleetId)).data);
+    }
+
+    // Whether the caller is a Fleet Admin of at least one fleet
+    function isCallerAnyFleetAdmin() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/userMemberships/$(userEmail())) &&
+             get(/databases/$(database)/documents/userMemberships/$(userEmail())).data.adminFleetIds.size() > 0;
+    }
+
+    // Verifies that Fleet Admin member additions/removals on /fleets/{fleetId} atomically sync /userMemberships/{email}
+    function isAddedEmailSynced(fleetId, added, idx) {
+      return added.size() <= idx || (
+        existsAfter(/databases/$(database)/documents/userMemberships/$(added[idx])) &&
+        fleetId in getAfter(/databases/$(database)/documents/userMemberships/$(added[idx])).data.memberFleetIds
+      );
+    }
+
+    function isRemovedEmailSynced(fleetId, removed, idx) {
+      return removed.size() <= idx || (
+        !existsAfter(/databases/$(database)/documents/userMemberships/$(removed[idx])) ||
+        !(fleetId in getAfter(/databases/$(database)/documents/userMemberships/$(removed[idx])).data.memberFleetIds)
+      );
+    }
+
+    function isFleetAdminMemberDeltaSynced(fleetId, beforeEmails, afterEmails) {
+      let added = afterEmails.removeAll(beforeEmails);
+      let removed = beforeEmails.removeAll(afterEmails);
+      return afterEmails == beforeEmails || (
+        added.size() <= 3 &&
+        removed.size() <= 3 &&
+        isAddedEmailSynced(fleetId, added, 0) &&
+        isAddedEmailSynced(fleetId, added, 1) &&
+        isAddedEmailSynced(fleetId, added, 2) &&
+        isRemovedEmailSynced(fleetId, removed, 0) &&
+        isRemovedEmailSynced(fleetId, removed, 1) &&
+        isRemovedEmailSynced(fleetId, removed, 2)
+      );
+    }
+
+    function isSelfLeaveMembershipSynced(fleetId) {
+      return !exists(/databases/$(database)/documents/userMemberships/$(userEmail())) ||
+             !(fleetId in getAfter(/databases/$(database)/documents/userMemberships/$(userEmail())).data.memberFleetIds);
+    }
+
+    function isFleetAdminAddMembership(memberEmail, prev, next) {
+      let added = next.memberFleetIds.removeAll(prev.memberFleetIds);
+      return next.adminFleetIds == prev.adminFleetIds &&
+             next.memberFleetIds.hasAll(prev.memberFleetIds) &&
+             next.memberFleetIds.size() == prev.memberFleetIds.size() + 1 &&
+             added.size() == 1 &&
+             isValidId(added[0]) &&
+             isFleetAdminOf(added[0]) &&
+             memberEmail in getAfter(/databases/$(database)/documents/fleets/$(added[0])).data.assignedEmails;
+    }
+
+    function isFleetAdminRemoveMembership(memberEmail, prev, next) {
+      let removed = prev.memberFleetIds.removeAll(next.memberFleetIds);
+      return next.adminFleetIds == prev.adminFleetIds &&
+             prev.memberFleetIds.hasAll(next.memberFleetIds) &&
+             prev.memberFleetIds.size() == next.memberFleetIds.size() + 1 &&
+             removed.size() == 1 &&
+             isValidId(removed[0]) &&
+             isFleetAdminOf(removed[0]) &&
+             !(memberEmail in getAfter(/databases/$(database)/documents/fleets/$(removed[0])).data.assignedEmails);
+    }
+
+    function isSelfLeaveMembership(memberEmail, prev, next) {
+      let removed = prev.memberFleetIds.removeAll(next.memberFleetIds);
+      return memberEmail == userEmail() &&
+             prev.memberFleetIds.hasAll(next.memberFleetIds) &&
+             prev.memberFleetIds.size() == next.memberFleetIds.size() + 1 &&
+             removed.size() == 1 &&
+             isValidId(removed[0]) &&
+             next.adminFleetIds == prev.adminFleetIds.removeAll(removed) &&
+             !(userEmail() in getAfter(/databases/$(database)/documents/fleets/$(removed[0])).data.assignedEmails);
     }
 
     // --- Entity Validation Blueprints (Anti-Update-Gap) ---
@@ -168,6 +254,25 @@ service cloud.firestore {
              (!('resolvedAt' in data) || data.resolvedAt == null || isValidTimestamp(data.resolvedAt));
     }
 
+    // Role-based fleet membership cap validation:
+    // - Enterprise Admins (/admins/{docEmail}): unlimited fleets
+    // - Fleet Admins (adminFleetIds.size() > 0): max 3 separate fleets
+    // - Regular Members (adminFleetIds.size() == 0): max 1 fleet
+    function isValidUserMembership(data, docEmail) {
+      return data.keys().hasAll(['email', 'memberFleetIds', 'adminFleetIds', 'updatedAt']) &&
+             data.keys().hasOnly(['email', 'memberFleetIds', 'adminFleetIds', 'updatedAt']) &&
+             isValidEmail(data.email) &&
+             data.email == docEmail &&
+             isFleetIdList(data.memberFleetIds) &&
+             isFleetIdList(data.adminFleetIds) &&
+             data.memberFleetIds.hasAll(data.adminFleetIds) &&
+             isValidTimestamp(data.updatedAt) && (
+               isEnterpriseAdminEmail(docEmail) ||
+               (data.adminFleetIds.size() > 0 && data.memberFleetIds.size() <= 3 && data.adminFleetIds.size() <= 3) ||
+               (data.adminFleetIds.size() == 0 && data.memberFleetIds.size() <= 1)
+             );
+    }
+
     // --- Collection Rules ---
 
     // 1. Enterprise Status (Non-PII initialization flag)
@@ -248,7 +353,45 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidEmail(adminEmail);
     }
 
-    // 4. Enterprise Fleets (strict fleet isolation + 3-tier update rules)
+    // 3b. User Fleet Memberships (server-enforced 1-fleet member / 3-fleet Fleet Admin / unlimited Enterprise Admin caps)
+    match /userMemberships/{memberEmail} {
+      allow get: if hasVerifiedEmail() &&
+                    isValidEmail(memberEmail) &&
+                    (memberEmail == userEmail() || isAdmin() || isCallerAnyFleetAdmin());
+
+      allow list: if isAdmin();
+
+      // Create: Enterprise Admin OR Fleet Admin adding a user to 1 fleet they administer
+      allow create: if hasVerifiedEmail() &&
+                       isValidEmail(memberEmail) &&
+                       isValidUserMembership(incoming(), memberEmail) && (
+                         isAdmin() ||
+                         (
+                           incoming().adminFleetIds.size() == 0 &&
+                           incoming().memberFleetIds.size() == 1 &&
+                           isValidId(incoming().memberFleetIds[0]) &&
+                           isFleetAdminOf(incoming().memberFleetIds[0]) &&
+                           memberEmail in getAfter(/databases/$(database)/documents/fleets/$(incoming().memberFleetIds[0])).data.assignedEmails
+                         )
+                       );
+
+      // Update:
+      // - Enterprise Admin: full control subject to role-based membership caps
+      // - Fleet Admin: add or remove 1 fleet they administer without changing adminFleetIds
+      // - Self-Leave: user removes themselves from 1 fleet (including their Fleet Admin role on that fleet)
+      allow update: if hasVerifiedEmail() &&
+                       isValidEmail(memberEmail) &&
+                       isValidUserMembership(incoming(), memberEmail) && (
+                         isAdmin() ||
+                         isFleetAdminAddMembership(memberEmail, existing(), incoming()) ||
+                         isFleetAdminRemoveMembership(memberEmail, existing(), incoming()) ||
+                         isSelfLeaveMembership(memberEmail, existing(), incoming())
+                       );
+
+      allow delete: if isAdmin() && isValidEmail(memberEmail);
+    }
+
+    // 4. Enterprise Fleets (strict fleet isolation + 4-tier update rules including Self-Leave)
     match /fleets/{fleetId} {
       allow get: if hasVerifiedEmail() &&
                     isValidId(fleetId) &&
@@ -263,12 +406,12 @@ service cloud.firestore {
                        isValidFleet(incoming()) &&
                        incoming().createdByUid == request.auth.uid;
 
-      // 3-Tier Update:
+      // 4-Tier Update:
       // - Tier 1 (Enterprise Admin): can update name, passcode, assignedEmails, and fleetAdminEmails
-      // - Tier 2 (Fleet Admin of this fleet): can update name, passcode, and assignedEmails,
-      //   but CANNOT modify fleetAdminEmails and must keep all fleetAdminEmails in assignedEmails
-      // - Tier 3 (Regular Assigned Member): can update name and passcode,
-      //   cannot modify assignedEmails or fleetAdminEmails
+      // - Tier 2 (Fleet Admin of this fleet): can update name, passcode, and assignedEmails
+      //   (atomically synced to /userMemberships to enforce role caps), cannot modify fleetAdminEmails
+      // - Tier 3 (Regular Assigned Member): can update name and passcode, cannot modify member lists
+      // - Tier 4 (Self-Leave): any assigned member or Fleet Admin can remove ONLY themselves from this fleet
       allow update: if hasVerifiedEmail() &&
                        isValidId(fleetId) &&
                        isValidFleet(incoming()) &&
@@ -284,6 +427,7 @@ service cloud.firestore {
                            userEmail() in fleetAdminsOf(existing()) &&
                            fleetAdminsOf(incoming()) == fleetAdminsOf(existing()) &&
                            incoming().assignedEmails.hasAll(fleetAdminsOf(existing())) &&
+                           isFleetAdminMemberDeltaSynced(fleetId, existing().assignedEmails, incoming().assignedEmails) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'assignedEmails', 'updatedAt'
                            ])
@@ -294,6 +438,15 @@ service cloud.firestore {
                            fleetAdminsOf(incoming()) == fleetAdminsOf(existing()) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'name', 'nameLower', 'passcodeHash', 'passcodeSalt', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails.removeAll([userEmail()]) &&
+                           fleetAdminsOf(incoming()) == fleetAdminsOf(existing()).removeAll([userEmail()]) &&
+                           isSelfLeaveMembershipSynced(fleetId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'assignedEmails', 'fleetAdminEmails', 'updatedAt'
                            ])
                          )
                        );
@@ -346,6 +499,14 @@ service cloud.firestore {
                            incoming().assignedEmails == existing().assignedEmails &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'registrationNumber', 'serialNumber', 'make', 'model', 'year', 'qrCode', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails.removeAll([userEmail()]) &&
+                           incoming().assignedEmails == getAfter(/databases/$(database)/documents/fleets/$(existing().fleetId)).data.assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'assignedEmails', 'updatedAt'
                            ])
                          )
                        );
@@ -401,6 +562,14 @@ service cloud.firestore {
                            incoming().assignedEmails == existing().assignedEmails &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'category', 'areaLocation', 'description', 'safetyVerified', 'resolved', 'resolvedAt', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           userEmail() in existing().assignedEmails &&
+                           incoming().assignedEmails == existing().assignedEmails.removeAll([userEmail()]) &&
+                           incoming().assignedEmails == getAfter(/databases/$(database)/documents/fleets/$(existing().fleetId)).data.assignedEmails &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'assignedEmails', 'updatedAt'
                            ])
                          )
                        );

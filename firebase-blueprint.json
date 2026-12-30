@@ -301,6 +301,36 @@
         "recordedAt",
         "updatedAt"
       ]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Tracks a Google account's assigned fleet IDs and fleet-admin fleet IDs to enforce role-based membership limits (1 fleet max for regular members, 3 fleets max for Fleet Admins, unlimited for Enterprise Admins).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase Google account email matching the document ID."
+        },
+        "memberFleetIds": {
+          "type": "array",
+          "description": "All fleet IDs where this user is listed in assignedEmails."
+        },
+        "adminFleetIds": {
+          "type": "array",
+          "description": "Fleet IDs where this user is designated as a Fleet Admin (must be a subset of memberFleetIds)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest membership update (written via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "email",
+        "memberFleetIds",
+        "adminFleetIds",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -321,6 +351,12 @@
         "$ref": "#/entities/AdminAccount"
       },
       "description": "Authorized Enterprise Admin accounts keyed by lowercase Google email."
+    },
+    "/userMemberships/{userEmail}": {
+      "schema": {
+        "$ref": "#/entities/UserMembership"
+      },
+      "description": "Per-user fleet membership index enforcing 1-fleet member cap, 3-fleet Fleet Admin cap, and unlimited Enterprise Admin access."
     },
     "/fleets/{fleetId}": {
       "schema": {

@@ -50,6 +50,7 @@ import com.example.R
 import com.example.data.FleetRepository
 import com.example.data.VehicleEntity
 import com.example.qr.QrCodeGenerator
+import com.example.qr.VehicleDeepLink
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,12 +72,13 @@ fun VehicleQrSheet(
     val effectiveQr = vehicle.qrCode.ifBlank {
         FleetRepository.defaultQrCodeForRegistration(vehicle.registrationNumber)
     }
+    val qrPayload = VehicleDeepLink.buildUri(effectiveQr).ifEmpty { effectiveQr }
     val defaultQr = FleetRepository.defaultQrCodeForRegistration(vehicle.registrationNumber)
     val isCustomQr = !effectiveQr.equals(defaultQr, ignoreCase = true)
 
-    val qrBitmap by produceState<Bitmap?>(initialValue = null, key1 = effectiveQr) {
+    val qrBitmap by produceState<Bitmap?>(initialValue = null, key1 = qrPayload) {
         value = withContext(Dispatchers.Default) {
-            QrCodeGenerator.generateQrBitmap(effectiveQr, sizePx = 640)
+            QrCodeGenerator.generateQrBitmap(qrPayload, sizePx = 640)
         }
     }
 

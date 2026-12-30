@@ -63,10 +63,11 @@ object QrCodeGenerator {
 
     fun generatePrintableCardBitmap(vehicle: VehicleEntity): Bitmap? {
         val qrValue = vehicle.qrCode.ifBlank { "WIT-${vehicle.registrationNumber}" }
-        val qrBitmap = generateQrBitmap(qrValue, sizePx = 680) ?: return null
+        val qrPayload = VehicleDeepLink.buildUri(qrValue).ifEmpty { qrValue }
+        val qrBitmap = generateQrBitmap(qrPayload, sizePx = 680) ?: return null
 
         val cardWidth = 960
-        val cardHeight = 1200
+        val cardHeight = 1240
         val bitmap = Bitmap.createBitmap(cardWidth, cardHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -132,7 +133,15 @@ object QrCodeGenerator {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("QR: $qrValue", cardWidth / 2f, 1110f, codePaint)
+        canvas.drawText("QR: $qrValue", cardWidth / 2f, 1106f, codePaint)
+
+        val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#475569")
+            textSize = 26f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("Scan with phone camera or Waiver It", cardWidth / 2f, 1166f, hintPaint)
 
         qrBitmap.recycle()
         return bitmap
