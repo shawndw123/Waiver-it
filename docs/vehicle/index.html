@@ -311,7 +311,7 @@
           .replace(/[\u0000-\u001F\u007F]/g, "")
           .trim()
           .slice(0, MAX_CODE_LENGTH);
-        if (/^(javascript|data|vbscript|file|intent|http|https):/i.test(cleaned)) {
+        if (/^(javascript|data|vbscript|file|intent):/i.test(cleaned)) {
           return "";
         }
         return cleaned;

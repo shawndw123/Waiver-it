@@ -4,24 +4,30 @@ import android.content.Intent
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /**
- * Builds and parses deep-link URIs embedded in vehicle QR codes so Android and iOS
- * default camera apps recognize them as tappable HTTPS links, automatically open
- * Waiver It directly to the scanned vehicle, and keep stored QR codes human-readable.
+ * Builds and parses deep-link URIs embedded in vehicle QR codes and normalizes
+ * pre-existing physical vehicle QR stickers (plain IDs, VINs, third-party URLs,
+ * legacy Waiver It links, or oversized payloads) so every assigned vehicle works
+ * with both in-app scanning and camera-ready HTTPS QR cards.
  */
 object VehicleDeepLink {
     const val SCHEME = "waiverit"
     const val HOST = "vehicle"
     const val WEB_SCHEME = "https"
     const val WEB_HOST = "shawndw123.github.io"
+    const val WEB_REPO_PREFIX = "/Waiver-it"
     const val WEB_PATH_PREFIX = "/Waiver-it/vehicle"
     const val PARAM_CODE = "code"
-    private const val MAX_CODE_LENGTH = 128
+    const val MAX_CODE_LENGTH = 128
+    private const val OVERSIZED_PREFIX = "EXT-"
 
     /**
-     * Converts a vehicle QR code identifier (e.g. `WIT-NR4821`) into a camera-scannable
-     * HTTPS deep-link URI (`https://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-NR4821`).
+     * Converts a vehicle QR code identifier (e.g. `WIT-NR4821` or an assigned third-party
+     * sticker payload) into a camera-scannable HTTPS deep-link URI:
+     * `https://shawndw123.github.io/Waiver-it/vehicle/?code=...`.
      */
     fun buildUri(qrCode: String): String {
         val code = extractCode(qrCode)
@@ -42,27 +48,30 @@ object VehicleDeepLink {
     }
 
     /**
-     * Safely extracts a sanitized vehicle QR code from:
-     * - A Waiver It HTTPS deep-link (`https://shawndw123.github.io/Waiver-it/vehicle/?code=...`),
-     * - A legacy Waiver It app URI (`waiverit://vehicle?code=...` or `waiverit://vehicle/<code...>`), or
-     * - A plain QR sticker string (e.g. `WIT-NR4821`).
-     *
-     * Returns an empty string if the input is blank, uses a disallowed URI scheme/host,
-     * or is a malformed Waiver It deep-link URI.
+     * Normalizes an in-app scanned QR sticker or typed vehicle QR value into a clean,
+     * Firestore-safe vehicle identifier (1..128 characters):
+     * - Waiver It HTTPS deep links (`https://shawndw123.github.io/Waiver-it/vehicle/?code=...`)
+     *   and legacy app URIs (`waiverit://vehicle?code=...`) are unwrapped to their inner code.
+     * - Any other safe physical sticker payload (plain unit IDs, VINs, serials, or third-party
+     *   `http://` / `https://` URLs) is preserved verbatim up to 128 characters, or mapped to a
+     *   deterministic `EXT-<24-hex>` fingerprint when longer than 128 characters.
+     * - Unsafe executable schemes (`javascript:`, `data:`, `vbscript:`, `file:`, `intent:`) and
+     *   malformed Waiver It links return an empty string.
      */
     fun extractCode(rawText: String): String {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return ""
+        if (hasDisallowedScheme(trimmed)) return ""
 
-        if (isSupportedUriPrefix(trimmed)) {
+        if (trimmed.startsWith("$SCHEME://", ignoreCase = true)) {
             return parseDeepLinkUri(trimmed)
         }
 
-        if (hasDisallowedScheme(trimmed)) {
-            return ""
+        if (isWaiverItWebLink(trimmed)) {
+            return parseDeepLinkUri(trimmed)
         }
 
-        return sanitizeCode(trimmed)
+        return normalizeStickerPayload(trimmed)
     }
 
     /**
@@ -78,7 +87,8 @@ object VehicleDeepLink {
     }
 
     /**
-     * Strictly parses a deep-link URI string without accepting plain unformatted text.
+     * Strictly parses an incoming Waiver It deep-link URI without accepting plain text
+     * or arbitrary third-party hosts.
      */
     fun parseDeepLinkUri(uriString: String): String {
         val parsed = try {
@@ -97,6 +107,23 @@ object VehicleDeepLink {
         }
     }
 
+    private fun isWaiverItWebLink(value: String): Boolean {
+        if (!value.startsWith("https://", ignoreCase = true) &&
+            !value.startsWith("http://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val parsed = try {
+            URI(value)
+        } catch (_: Exception) {
+            return false
+        }
+        if (!WEB_HOST.equals(parsed.host, ignoreCase = true)) return false
+        val path = parsed.rawPath.orEmpty()
+        return path.equals(WEB_REPO_PREFIX, ignoreCase = true) ||
+            path.startsWith("$WEB_REPO_PREFIX/", ignoreCase = true)
+    }
+
     private fun parseLegacyAppUri(parsed: URI): String {
         if (!HOST.equals(parsed.host, ignoreCase = true)) return ""
         if (parsed.port != -1) return ""
@@ -109,8 +136,8 @@ object VehicleDeepLink {
             .substringBefore('/')
         if (pathSegment.isNotBlank()) {
             val decoded = safeUrlDecode(pathSegment)
-            val sanitized = sanitizeCode(decoded)
-            if (sanitized.isNotEmpty()) return sanitized
+            val normalized = normalizeStickerPayload(decoded)
+            if (normalized.isNotEmpty()) return normalized
         }
 
         return ""
@@ -133,8 +160,8 @@ object VehicleDeepLink {
                 .substringBefore('/')
             if (remainder.isNotBlank() && !remainder.equals("index.html", ignoreCase = true)) {
                 val decoded = safeUrlDecode(remainder)
-                val sanitized = sanitizeCode(decoded)
-                if (sanitized.isNotEmpty()) return sanitized
+                val normalized = normalizeStickerPayload(decoded)
+                if (normalized.isNotEmpty()) return normalized
             }
         }
 
@@ -155,14 +182,8 @@ object VehicleDeepLink {
 
         if (codeParam.isNullOrBlank()) return null
         val decoded = safeUrlDecode(codeParam)
-        val sanitized = sanitizeCode(decoded)
-        return sanitized.takeIf { it.isNotEmpty() }
-    }
-
-    private fun isSupportedUriPrefix(value: String): Boolean {
-        return value.startsWith("$SCHEME://", ignoreCase = true) ||
-            value.startsWith("https://", ignoreCase = true) ||
-            value.startsWith("http://", ignoreCase = true)
+        val normalized = normalizeStickerPayload(decoded)
+        return normalized.takeIf { it.isNotEmpty() }
     }
 
     private fun hasDisallowedScheme(value: String): Boolean {
@@ -181,12 +202,22 @@ object VehicleDeepLink {
         }
     }
 
-    private fun sanitizeCode(raw: String): String {
+    private fun normalizeStickerPayload(raw: String): String {
         val cleaned = raw
             .replace(Regex("[\\p{Cntrl}]"), "")
             .trim()
-            .take(MAX_CODE_LENGTH)
-        if (hasDisallowedScheme(cleaned)) return ""
-        return cleaned
+        if (cleaned.isEmpty() || hasDisallowedScheme(cleaned)) return ""
+        if (cleaned.length <= MAX_CODE_LENGTH) return cleaned
+        return "$OVERSIZED_PREFIX${sha256Hex(cleaned).take(24)}"
+    }
+
+    private fun sha256Hex(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+        val sb = StringBuilder(digest.size * 2)
+        for (byte in digest) {
+            sb.append(String.format("%02X", byte))
+        }
+        return sb.toString()
     }
 }

@@ -145,10 +145,12 @@
     <string name="error_qr_duplicate">This QR code is already assigned to another vehicle</string>
     <string name="action_view_qr_code">Vehicle QR</string>
     <string name="action_share_qr">Share / Print QR</string>
-    <string name="action_reassign_qr_scan">Scan to Reassign</string>
+    <string name="action_reassign_qr_scan">Scan Existing Sticker to Assign</string>
     <string name="action_reset_auto_qr">Reset Auto QR</string>
     <string name="sheet_vehicle_qr_title">Vehicle QR Code</string>
-    <string name="sheet_vehicle_qr_subtitle">Print or attach this QR code to the vehicle. Scan with your phone\'s default camera app or Waiver It to open this vehicle directly.</string>
+    <string name="sheet_vehicle_qr_subtitle">Scan an existing QR sticker on this vehicle to link it for in-app scanning, or share/print this HTTPS QR card for default phone cameras.</string>
+    <string name="badge_https_camera_link_ready">HTTPS Camera Link Ready</string>
+    <string name="sheet_vehicle_qr_linked_hint">Existing sticker linked for Waiver It\'s scanner. Share or print the card above for default phone camera auto-open.</string>
     <string name="cd_qr_code_image">Scannable QR code for vehicle %1$s</string>
     <string name="share_qr_chooser_title">Share Vehicle QR Code</string>
     <string name="share_qr_subject">Vehicle QR Code — %1$s</string>

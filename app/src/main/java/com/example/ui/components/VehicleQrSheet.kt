@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
@@ -73,6 +74,7 @@ fun VehicleQrSheet(
         FleetRepository.defaultQrCodeForRegistration(vehicle.registrationNumber)
     }
     val qrPayload = VehicleDeepLink.buildUri(effectiveQr).ifEmpty { effectiveQr }
+    val isHttpsQrReady = qrPayload.startsWith("https://", ignoreCase = true)
     val defaultQr = FleetRepository.defaultQrCodeForRegistration(vehicle.registrationNumber)
     val isCustomQr = !effectiveQr.equals(defaultQr, ignoreCase = true)
 
@@ -126,6 +128,32 @@ fun VehicleQrSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (isHttpsQrReady) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.testTag("vehicle_qr_https_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.badge_https_camera_link_ready),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
                     Box(
                         modifier = Modifier.size(220.dp),
                         contentAlignment = Alignment.Center
@@ -173,6 +201,16 @@ fun VehicleQrSheet(
                         )
                     }
                 }
+            }
+
+            if (isCustomQr) {
+                Text(
+                    text = stringResource(R.string.sheet_vehicle_qr_linked_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("vehicle_qr_linked_hint")
+                )
             }
 
             Button(

@@ -126,14 +126,15 @@ object QrCodeGenerator {
             subtitlePaint
         )
 
-        // QR Code identifier footer
+        // QR Code identifier footer (ellipsized safely if a long external URL sticker is assigned)
         val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#64748B")
             textSize = 30f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("QR: $qrValue", cardWidth / 2f, 1106f, codePaint)
+        val footerText = ellipsizeToWidth("QR: $qrValue", codePaint, cardWidth - 112f)
+        canvas.drawText(footerText, cardWidth / 2f, 1106f, codePaint)
 
         val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#475569")
@@ -187,5 +188,12 @@ object QrCodeGenerator {
         )
         context.startActivity(chooser)
         return true
+    }
+
+    private fun ellipsizeToWidth(text: String, paint: Paint, maxWidthPx: Float): String {
+        if (paint.measureText(text) <= maxWidthPx) return text
+        val ellipsis = "…"
+        val count = paint.breakText(text, true, (maxWidthPx - paint.measureText(ellipsis)).coerceAtLeast(0f), null)
+        return if (count <= 0) ellipsis else text.substring(0, count).trimEnd() + ellipsis
     }
 }

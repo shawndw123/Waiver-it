@@ -860,8 +860,12 @@ class FleetRepository(
         val normalizedSerial = serialNumber.trim().uppercase().take(64)
         val trimmedMake = make.trim().take(60)
         val trimmedModel = model.trim().take(60)
-        val normalizedQr = VehicleDeepLink.extractCode(qrCode).ifEmpty {
+        val normalizedQr = if (qrCode.isBlank()) {
             defaultQrCodeForRegistration(normalizedReg)
+        } else {
+            VehicleDeepLink.extractCode(qrCode).ifEmpty {
+                return VehicleSaveResult.Error("Unsupported QR code format. Clear the field to auto-generate one.")
+            }
         }
 
         if (visibleVehicles.any { it.registrationNumber.equals(normalizedReg, ignoreCase = true) }) {
@@ -919,8 +923,12 @@ class FleetRepository(
         val normalizedSerial = serialNumber.trim().uppercase().take(64)
         val trimmedMake = make.trim().take(60)
         val trimmedModel = model.trim().take(60)
-        val normalizedQr = VehicleDeepLink.extractCode(qrCode).ifEmpty {
+        val normalizedQr = if (qrCode.isBlank()) {
             defaultQrCodeForRegistration(normalizedReg)
+        } else {
+            VehicleDeepLink.extractCode(qrCode).ifEmpty {
+                return VehicleSaveResult.Error("Unsupported QR code format. Clear the field to auto-generate one.")
+            }
         }
 
         if (visibleVehicles.any {
@@ -969,8 +977,12 @@ class FleetRepository(
         rawQrCode: String,
         visibleVehicles: List<VehicleEntity>
     ): VehicleSaveResult {
-        val normalizedQr = VehicleDeepLink.extractCode(rawQrCode).ifEmpty {
+        val normalizedQr = if (rawQrCode.isBlank()) {
             defaultQrCodeForRegistration(vehicle.registrationNumber)
+        } else {
+            VehicleDeepLink.extractCode(rawQrCode).ifEmpty {
+                return VehicleSaveResult.Error("Unsupported QR code format. Scan a valid vehicle sticker or tap Reset Auto QR.")
+            }
         }
         if (visibleVehicles.any {
                 it.id != vehicle.id &&

@@ -1248,7 +1248,10 @@ fun FleetTrackerApp(
                         )
                     }
                     ActiveQrScanRequest.AssignToForm -> {
-                        scannedQrForForm = VehicleDeepLink.extractCode(scannedCode).ifEmpty { scannedCode }
+                        val extracted = VehicleDeepLink.extractCode(scannedCode)
+                        if (extracted.isNotEmpty()) {
+                            scannedQrForForm = extracted
+                        }
                     }
                     is ActiveQrScanRequest.ReassignVehicle -> {
                         fleetViewModel.updateVehicleQrCode(request.vehicle, scannedCode)

@@ -1207,8 +1207,15 @@ class FleetViewModel(
         rawCode: String,
         onNotFound: (String) -> Unit
     ) {
-        val normalized = VehicleDeepLink.extractCode(rawCode).ifEmpty { rawCode.trim() }
-        if (normalized.isEmpty()) return
+        val normalized = VehicleDeepLink.extractCode(rawCode)
+        if (normalized.isEmpty()) {
+            if (rawCode.isNotBlank()) {
+                _feedbackEvents.tryEmit(
+                    FleetFeedbackEvent.ErrorMessage("Unsupported QR code format.")
+                )
+            }
+            return
+        }
 
         val visibleVehicles = uiState.value.fleets.flatMap { it.vehicles }.map { it.vehicle }
         val match = visibleVehicles.firstOrNull {
@@ -1232,11 +1239,11 @@ class FleetViewModel(
     }
 
     /**
-     * Resolves an incoming OS camera deep link (`waiverit://vehicle?code=...`) strictly within
+     * Resolves an incoming OS camera deep link strictly within
      * the signed-in user's accessible fleets so unauthorized fleets are never exposed.
      */
     fun resolveVehicleDeepLink(rawCode: String) {
-        val normalized = VehicleDeepLink.extractCode(rawCode).ifEmpty { rawCode.trim() }
+        val normalized = VehicleDeepLink.extractCode(rawCode)
         if (normalized.isEmpty()) return
 
         val visibleVehicles = uiState.value.fleets.flatMap { it.vehicles }.map { it.vehicle }

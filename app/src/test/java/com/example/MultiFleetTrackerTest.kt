@@ -222,9 +222,8 @@ class MultiFleetTrackerTest {
         // Plain QR stickers pass through cleanly (with control chars stripped)
         assertEquals("WIT-PLAIN-99", VehicleDeepLink.extractCode("  WIT-PLAIN-99\n\t "))
 
-        // Malformed, insecure, or untrusted-host URIs are rejected
+        // Malformed Waiver It URIs and unsafe schemes are rejected
         assertEquals("", VehicleDeepLink.extractCode("http://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-123"))
-        assertEquals("", VehicleDeepLink.extractCode("https://evil.example.com/Waiver-it/vehicle/?code=WIT-123"))
         assertEquals("", VehicleDeepLink.extractCode("https://user@shawndw123.github.io/Waiver-it/vehicle/?code=WIT-123"))
         assertEquals("", VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle-other/?code=WIT-123"))
         assertEquals("", VehicleDeepLink.extractCode("https://shawndw123.github.io/Waiver-it/vehicle/"))
@@ -234,7 +233,43 @@ class MultiFleetTrackerTest {
         assertEquals("", VehicleDeepLink.extractCode("javascript:alert(1)"))
         assertEquals("", VehicleDeepLink.extractCode("data:text/html,abc"))
         assertEquals("", VehicleDeepLink.extractCode("   "))
+
+        // Strict incoming OS deep-link parser rejects plain text and untrusted third-party hosts
         assertEquals("", VehicleDeepLink.parseDeepLinkUri("WIT-PLAIN-99"))
+        assertEquals("", VehicleDeepLink.parseDeepLinkUri("https://evil.example.com/Waiver-it/vehicle/?code=WIT-123"))
+        assertEquals("", VehicleDeepLink.parseDeepLinkUri("http://shawndw123.github.io/Waiver-it/vehicle/?code=WIT-123"))
+    }
+
+    @Test
+    fun vehicleDeepLink_supportsUnknownExistingStickersAndOversizedPayloads() {
+        // Pre-existing third-party HTTPS / HTTP QR sticker already attached to a vehicle
+        val vendorSticker = "https://fleetvendor.example.com/units/TRK-402"
+        assertEquals(vendorSticker, VehicleDeepLink.extractCode(vendorSticker))
+
+        // Generated Waiver It HTTPS card wraps the third-party sticker and round-trips cleanly
+        val wrappedHttps = VehicleDeepLink.buildUri(vendorSticker)
+        assertTrue(wrappedHttps.startsWith("https://shawndw123.github.io/Waiver-it/vehicle/?code="))
+        assertEquals(vendorSticker, VehicleDeepLink.extractCode(wrappedHttps))
+        assertEquals(vendorSticker, VehicleDeepLink.parseDeepLinkUri(wrappedHttps))
+        assertEquals(wrappedHttps, VehicleDeepLink.buildUri(wrappedHttps))
+
+        // Pre-existing HTTP sticker also round-trips cleanly
+        val legacyHttpSticker = "http://shop.local/asset/9812"
+        assertEquals(legacyHttpSticker, VehicleDeepLink.extractCode(legacyHttpSticker))
+        assertEquals(legacyHttpSticker, VehicleDeepLink.parseDeepLinkUri(VehicleDeepLink.buildUri(legacyHttpSticker)))
+
+        // Oversized (>128 char) unknown physical stickers map to a deterministic Firestore-safe EXT- fingerprint
+        val hugeSticker = "https://vendor.example.com/assets/inspection?unit=TRK-900&vin=1FTBW2CM5MKA12345&depot=north-bay-04&token=abcdef1234567890abcdef1234567890"
+        assertTrue(hugeSticker.length > VehicleDeepLink.MAX_CODE_LENGTH)
+        val firstFingerprint = VehicleDeepLink.extractCode(hugeSticker)
+        val secondFingerprint = VehicleDeepLink.extractCode(hugeSticker)
+        assertEquals(firstFingerprint, secondFingerprint)
+        assertTrue(firstFingerprint.startsWith("EXT-"))
+        assertTrue(firstFingerprint.length <= VehicleDeepLink.MAX_CODE_LENGTH)
+
+        // Fingerprinted sticker wraps cleanly into an HTTPS camera link and round-trips
+        val fingerprintedHttps = VehicleDeepLink.buildUri(hugeSticker)
+        assertEquals(firstFingerprint, VehicleDeepLink.parseDeepLinkUri(fingerprintedHttps))
     }
 
     @Test

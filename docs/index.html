@@ -103,7 +103,7 @@
       var rawCode = params.get("code");
       if (!rawCode) return;
       var cleaned = String(rawCode).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 128);
-      if (cleaned && !/^(javascript|data|vbscript|file|intent|http|https):/i.test(cleaned)) {
+      if (cleaned && !/^(javascript|data|vbscript|file|intent):/i.test(cleaned)) {
         window.location.replace("./vehicle/?code=" + encodeURIComponent(cleaned));
       }
     })();
