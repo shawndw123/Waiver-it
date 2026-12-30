@@ -1,0 +1,78 @@
+name: Mirror to GitLab
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-to-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Push branches and tags to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_REPO_URL: ${{ secrets.GITLAB_REPO_URL }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$GITLAB_TOKEN" ]; then
+            echo "::error::Missing GITLAB_TOKEN secret. In GitHub, go to Settings > Secrets and variables > Actions and add GITLAB_TOKEN with your GitLab personal access token (write_repository scope)."
+            exit 1
+          fi
+
+          if [ -z "$GITLAB_REPO_URL" ]; then
+            echo "::error::Missing GITLAB_REPO_URL secret. In GitHub, go to Settings > Secrets and variables > Actions and add GITLAB_REPO_URL (e.g. gitlab.com/your-username/waiver-it.git)."
+            exit 1
+          fi
+
+          # Normalize URL whether or not https:// or .git was included
+          CLEAN_URL="$(printf '%s' "$GITLAB_REPO_URL" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's#^https\?://##' -e 's#/*$##')"
+          case "$CLEAN_URL" in
+            *.git) ;;
+            *) CLEAN_URL="${CLEAN_URL}.git" ;;
+          esac
+
+          if printf '%s' "$CLEAN_URL" | grep -Eq '[[:space:]@]'; then
+            echo "::error::Invalid GITLAB_REPO_URL secret. Use only the host and project path (e.g. gitlab.com/your-username/waiver-it.git) without embedded credentials."
+            exit 1
+          fi
+
+          # Fetch all branches and tags cleanly and drop symbolic origin/HEAD
+          git fetch origin --prune --tags
+          git remote set-head origin -d 2>/dev/null || true
+
+          # Supply credentials via temporary GIT_ASKPASS script so the token never appears in URLs or logs
+          ASKPASS_SCRIPT="$(mktemp)"
+          chmod 700 "$ASKPASS_SCRIPT"
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+          cat <<'EOF' > "$ASKPASS_SCRIPT"
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "oauth2" ;;
+            *Password*) printf '%s\n' "$GITLAB_TOKEN" ;;
+          esac
+          EOF
+
+          export GIT_ASKPASS="$ASKPASS_SCRIPT"
+          export GIT_TERMINAL_PROMPT=0
+
+          git push "https://${CLEAN_URL}" \
+            'refs/remotes/origin/*:refs/heads/*' \
+            'refs/tags/*:refs/tags/*'
